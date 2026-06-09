@@ -1,0 +1,90 @@
+import { requireAuth } from "@/lib/auth-helpers";
+import { signOut } from "@/lib/auth";
+import { db } from "@/lib/db";
+import PomodoroTimer from "@/components/timer/PomodoroTimer";
+import Heatmap from "@/components/dashboard/Heatmap";
+import StatsCards from "@/components/dashboard/StatsCards";
+
+export default async function DashboardPage() {
+  const session = await requireAuth();
+  const userId = session.user!.id!;
+
+  // Fetch 90 days of stats
+  const since = new Date();
+  since.setDate(since.getDate() - 90);
+  since.setHours(0, 0, 0, 0);
+
+  const stats = await db.dailyStats.findMany({
+    where: { userId, date: { gte: since } },
+    orderBy: { date: "asc" },
+    select: { date: true, totalSeconds: true, sessionCount: true },
+  });
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayKey = today.toISOString().split("T")[0];
+  const todayStat = stats.find((s) => s.date.toISOString().split("T")[0] === todayKey);
+
+  // Compute streak
+  const statsByDate = new Map(stats.map((s) => [s.date.toISOString().split("T")[0], s]));
+  let streak = 0;
+  const cursor = new Date(today);
+  while (true) {
+    const key = cursor.toISOString().split("T")[0];
+    const day = statsByDate.get(key);
+    if (!day || day.sessionCount === 0) break;
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const totalSeconds = stats.reduce((sum, s) => sum + s.totalSeconds, 0);
+
+  const serializedStats = stats.map((s) => ({
+    date: s.date.toISOString(),
+    totalSeconds: s.totalSeconds,
+    sessionCount: s.sessionCount,
+  }));
+
+  return (
+    <div className="min-h-screen bg-neutral-950 text-white">
+      <header className="border-b border-neutral-800 px-6 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="text-xl">🕯️</span>
+          <span className="font-semibold">Wick</span>
+        </div>
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-neutral-400">{session.user?.name}</span>
+          <form
+            action={async () => {
+              "use server";
+              await signOut({ redirectTo: "/login" });
+            }}
+          >
+            <button type="submit" className="text-sm text-neutral-400 hover:text-white transition-colors">
+              Sign out
+            </button>
+          </form>
+        </div>
+      </header>
+
+      <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-10">
+        {/* Timer */}
+        <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 flex flex-col items-center">
+          <PomodoroTimer />
+        </section>
+
+        {/* Stats cards */}
+        <StatsCards
+          streak={streak}
+          totalSeconds={totalSeconds}
+          todaySessions={todayStat?.sessionCount ?? 0}
+        />
+
+        {/* Heatmap */}
+        <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
+          <Heatmap stats={serializedStats} />
+        </section>
+      </main>
+    </div>
+  );
+}
