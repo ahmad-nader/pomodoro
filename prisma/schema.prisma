@@ -10,17 +10,18 @@ datasource db {
 // ─── NextAuth models ───────────────────────────────────────────────────────
 
 model User {
-  id            String       @id @default(cuid())
+  id            String        @id @default(cuid())
   name          String?
-  email         String?      @unique
+  email         String?       @unique
   emailVerified DateTime?
   image         String?
   accounts      Account[]
   sessions      Session[]
   workSessions  WorkSession[]
   dailyStats    DailyStats[]
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  settings      UserSettings?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 }
 
 model Account {
@@ -87,4 +88,16 @@ model DailyStats {
   updatedAt    DateTime @updatedAt
 
   @@unique([userId, date])
+}
+
+model UserSettings {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pomodoroDuration   Int      @default(1500)
+  shortBreakDuration Int      @default(300)
+  longBreakDuration  Int      @default(900)
+  dailyGoalMinutes   Int      @default(480)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }

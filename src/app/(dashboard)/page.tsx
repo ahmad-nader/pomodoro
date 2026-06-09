@@ -1,13 +1,32 @@
 import { requireAuth } from "@/lib/auth-helpers";
 import { signOut } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { calculateDailyPlan } from "@/lib/plan";
 import PomodoroTimer from "@/components/timer/PomodoroTimer";
 import Heatmap from "@/components/dashboard/Heatmap";
 import StatsCards from "@/components/dashboard/StatsCards";
 
+const SETTING_DEFAULTS = {
+  pomodoroDuration: 1500,
+  shortBreakDuration: 300,
+  longBreakDuration: 900,
+  dailyGoalMinutes: 480,
+};
+
 export default async function DashboardPage() {
   const session = await requireAuth();
   const userId = session.user!.id!;
+
+  // Fetch user settings (fall back to defaults for new users)
+  const rawSettings = await db.userSettings.findUnique({ where: { userId } });
+  const userSettings = rawSettings ?? SETTING_DEFAULTS;
+
+  const dailyPlan = calculateDailyPlan(
+    userSettings.dailyGoalMinutes,
+    userSettings.pomodoroDuration,
+    userSettings.shortBreakDuration,
+    userSettings.longBreakDuration,
+  );
 
   // Fetch 90 days of stats
   const since = new Date();
@@ -70,7 +89,15 @@ export default async function DashboardPage() {
       <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-10">
         {/* Timer */}
         <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 flex flex-col items-center">
-          <PomodoroTimer />
+          <PomodoroTimer
+            initialSettings={{
+              pomodoroDuration: userSettings.pomodoroDuration,
+              shortBreakDuration: userSettings.shortBreakDuration,
+              longBreakDuration: userSettings.longBreakDuration,
+            }}
+            todaySessions={todayStat?.sessionCount ?? 0}
+            dailyPlan={dailyPlan}
+          />
         </section>
 
         {/* Stats cards */}
@@ -78,6 +105,8 @@ export default async function DashboardPage() {
           streak={streak}
           totalSeconds={totalSeconds}
           todaySessions={todayStat?.sessionCount ?? 0}
+          dailyGoalMinutes={userSettings.dailyGoalMinutes}
+          dailyPlan={dailyPlan}
         />
 
         {/* Heatmap */}
