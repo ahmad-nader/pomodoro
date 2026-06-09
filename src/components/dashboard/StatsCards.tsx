@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import type { DailyPlan } from "@/lib/plan";
 
 interface StatsCardsProps {
@@ -25,22 +23,6 @@ function toHours(minutes: number) {
 }
 
 export default function StatsCards({ streak, totalSeconds, todaySessions, dailyGoalMinutes, dailyPlan }: StatsCardsProps) {
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(toHours(dailyGoalMinutes));
-
-  async function saveGoal() {
-    const hours = Math.max(0.5, Math.min(24, draft || 0.5));
-    const minutes = Math.round(hours * 60);
-    setEditing(false);
-    await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dailyGoalMinutes: minutes }),
-    });
-    router.refresh();
-  }
-
   const progress = dailyPlan.totalSessions > 0
     ? Math.min(todaySessions / dailyPlan.totalSessions, 1)
     : 0;
@@ -63,36 +45,8 @@ export default function StatsCards({ streak, totalSeconds, todaySessions, dailyG
             style={{ width: `${progress * 100}%` }}
           />
         </div>
-        <p className="text-xs text-neutral-500 mt-1 flex items-center gap-1 flex-wrap">
-          {done ? (
-            "goal reached!"
-          ) : (
-            <>
-              sessions · goal:&nbsp;
-              {editing ? (
-                <input
-                  type="number"
-                  min={0.5}
-                  max={24}
-                  step={0.5}
-                  value={draft}
-                  autoFocus
-                  onChange={(e) => setDraft(Number(e.target.value))}
-                  onBlur={saveGoal}
-                  onKeyDown={(e) => e.key === "Enter" && saveGoal()}
-                  className="w-10 bg-transparent border-b border-neutral-500 text-neutral-300 text-xs text-center outline-none"
-                />
-              ) : (
-                <button
-                  onClick={() => { setDraft(toHours(dailyGoalMinutes)); setEditing(true); }}
-                  className="hover:text-neutral-300 transition-colors"
-                  title="Edit daily goal"
-                >
-                  {toHours(dailyGoalMinutes)}h
-                </button>
-              )}
-            </>
-          )}
+        <p className="text-xs text-neutral-500 mt-1">
+          {done ? "goal reached!" : `sessions · ${toHours(dailyGoalMinutes)}h goal`}
         </p>
       </div>
 

@@ -8,7 +8,7 @@ const STORAGE_KEY = "pomodoro_session";
 
 type ModeLabel = "Pomodoro" | "Short break" | "Long break" | "Custom";
 
-interface TimerSettings {
+export interface TimerSettings {
   pomodoroDuration: number;
   shortBreakDuration: number;
   longBreakDuration: number;
@@ -69,46 +69,43 @@ async function recordSession(stored: StoredSession) {
 }
 
 export default function PomodoroTimer({ initialSettings, todaySessions, dailyPlan }: PomodoroTimerProps) {
-  const [settings, setSettings] = useState<TimerSettings>(initialSettings);
+  const s = initialSettings;
   const [mode, setMode] = useState<ModeLabel>("Pomodoro");
   const [customMinutes, setCustomMinutes] = useState(30);
-  const [timeLeft, setTimeLeft] = useState(initialSettings.pomodoroDuration);
+  const [timeLeft, setTimeLeft] = useState(s.pomodoroDuration);
   const [running, setRunning] = useState(false);
   const [sessionLabel, setSessionLabel] = useState("Focus");
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const totalSecondsRef = useRef(initialSettings.pomodoroDuration);
+  const totalSecondsRef = useRef(s.pomodoroDuration);
   const router = useRouter();
 
-  // True when the next Pomodoro session is the final partial one to hit the daily goal
   const isLastSession =
     !running &&
     mode === "Pomodoro" &&
     dailyPlan.totalSessions > 0 &&
     todaySessions === dailyPlan.totalSessions - 1 &&
-    dailyPlan.lastSessionDuration < settings.pomodoroDuration;
+    dailyPlan.lastSessionDuration < s.pomodoroDuration;
 
   const totalSeconds =
     mode === "Custom" ? customMinutes * 60 :
-    mode === "Pomodoro" ? (isLastSession ? dailyPlan.lastSessionDuration : settings.pomodoroDuration) :
-    mode === "Short break" ? settings.shortBreakDuration :
-    settings.longBreakDuration;
+    mode === "Pomodoro" ? (isLastSession ? dailyPlan.lastSessionDuration : s.pomodoroDuration) :
+    mode === "Short break" ? s.shortBreakDuration :
+    s.longBreakDuration;
 
   totalSecondsRef.current = totalSeconds;
 
-  // When todaySessions updates (post-session router.refresh), sync timeLeft if we're
-  // at a natural "full duration" boundary so the last-session shortening takes effect.
+  // Sync timeLeft when todaySessions updates (after router.refresh post-session)
+  // so the last-session shortening takes effect without a mode switch.
   useEffect(() => {
     if (running || mode !== "Pomodoro") return;
-    if (timeLeft === settings.pomodoroDuration || timeLeft === dailyPlan.lastSessionDuration) {
+    if (timeLeft === s.pomodoroDuration || timeLeft === dailyPlan.lastSessionDuration) {
       setTimeLeft(
         todaySessions === dailyPlan.totalSessions - 1 &&
-        dailyPlan.lastSessionDuration < settings.pomodoroDuration
+        dailyPlan.lastSessionDuration < s.pomodoroDuration
           ? dailyPlan.lastSessionDuration
-          : settings.pomodoroDuration
+          : s.pomodoroDuration
       );
     }
-  // Only re-run when the session count changes, not on every render
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todaySessions]);
 
@@ -167,33 +164,6 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
     return () => clearInterval(intervalRef.current!);
   }, [running]);
 
-  function updateSettings(updates: Partial<TimerSettings>) {
-    setSettings((prev) => ({ ...prev, ...updates }));
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updates),
-      });
-    }, 800);
-  }
-
-  function handleDurationChange(key: keyof TimerSettings, mins: number) {
-    const secs = Math.max(1, Math.min(180, mins)) * 60;
-    updateSettings({ [key]: secs } as Partial<TimerSettings>);
-    // If this mode is currently active at full duration, update timeLeft immediately
-    if (!running) {
-      if (key === "pomodoroDuration" && mode === "Pomodoro" && timeLeft === settings.pomodoroDuration) {
-        setTimeLeft(secs);
-      } else if (key === "shortBreakDuration" && mode === "Short break" && timeLeft === settings.shortBreakDuration) {
-        setTimeLeft(secs);
-      } else if (key === "longBreakDuration" && mode === "Long break" && timeLeft === settings.longBreakDuration) {
-        setTimeLeft(secs);
-      }
-    }
-  }
-
   function handleStart() {
     const now = new Date();
     const stored: StoredSession = {
@@ -222,13 +192,13 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
       m === "Pomodoro" &&
       dailyPlan.totalSessions > 0 &&
       todaySessions === dailyPlan.totalSessions - 1 &&
-      dailyPlan.lastSessionDuration < settings.pomodoroDuration;
+      dailyPlan.lastSessionDuration < s.pomodoroDuration;
     if (m === "Pomodoro") {
-      setTimeLeft(newIsLast ? dailyPlan.lastSessionDuration : settings.pomodoroDuration);
+      setTimeLeft(newIsLast ? dailyPlan.lastSessionDuration : s.pomodoroDuration);
     } else if (m === "Short break") {
-      setTimeLeft(settings.shortBreakDuration);
+      setTimeLeft(s.shortBreakDuration);
     } else if (m === "Long break") {
-      setTimeLeft(settings.longBreakDuration);
+      setTimeLeft(s.longBreakDuration);
     } else {
       setTimeLeft(customMinutes * 60);
     }
@@ -256,32 +226,6 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
           </button>
         ))}
       </div>
-
-      {/* Duration settings row */}
-      {!running && (
-        <div className="flex items-center gap-5 text-xs text-neutral-500">
-          {(
-            [
-              { label: "pomo", key: "pomodoroDuration" },
-              { label: "short", key: "shortBreakDuration" },
-              { label: "long", key: "longBreakDuration" },
-            ] as { label: string; key: keyof TimerSettings }[]
-          ).map(({ label, key }) => (
-            <div key={key} className="flex items-center gap-1">
-              <span>{label}</span>
-              <input
-                type="number"
-                min={1}
-                max={180}
-                value={Math.round(settings[key] / 60)}
-                onChange={(e) => handleDurationChange(key, Number(e.target.value))}
-                className="w-8 bg-transparent border-b border-neutral-700 text-neutral-300 text-xs text-center outline-none focus:border-neutral-400"
-              />
-              <span>m</span>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* Last-session badge */}
       {isLastSession && (
