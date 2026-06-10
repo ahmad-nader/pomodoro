@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireAuth } from "@/lib/auth-helpers";
 import { signOut } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -74,9 +73,6 @@ export default async function DashboardPage() {
         </div>
         <div className="flex items-center gap-4">
           <span className="text-sm text-neutral-400">{session.user?.name}</span>
-          <Link href="/settings" className="text-sm text-neutral-400 hover:text-white transition-colors">
-            Settings
-          </Link>
           <form
             action={async () => {
               "use server";

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { DailyPlan } from "@/lib/plan";
 
 const STORAGE_KEY = "pomodoro_session";
@@ -18,6 +19,7 @@ interface StoredSession {
   startedAt: string;
   durationSeconds: number;
   label: string;
+  isFocus: boolean;
 }
 
 export interface PomodoroTimerProps {
@@ -124,7 +126,11 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         setSessionLabel(stored.label);
         setRunning(true);
       } else {
-        recordSession(stored).finally(() => localStorage.removeItem(STORAGE_KEY));
+        if (stored.isFocus) {
+          recordSession(stored).finally(() => localStorage.removeItem(STORAGE_KEY));
+        } else {
+          localStorage.removeItem(STORAGE_KEY);
+        }
       }
     } catch {
       localStorage.removeItem(STORAGE_KEY);
@@ -148,10 +154,15 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
           playCompletionSound();
           if (stored) {
             try {
-              recordSession(JSON.parse(stored) as StoredSession).finally(() => {
+              const parsed = JSON.parse(stored) as StoredSession;
+              if (parsed.isFocus) {
+                recordSession(parsed).finally(() => {
+                  localStorage.removeItem(STORAGE_KEY);
+                  router.refresh();
+                });
+              } else {
                 localStorage.removeItem(STORAGE_KEY);
-                router.refresh();
-              });
+              }
             } catch {
               localStorage.removeItem(STORAGE_KEY);
             }
@@ -170,6 +181,7 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
       startedAt: now.toISOString(),
       durationSeconds: timeLeft,
       label: sessionLabel,
+      isFocus: mode === "Pomodoro" || mode === "Custom",
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     setRunning(true);
@@ -209,22 +221,34 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
 
   return (
     <div className="flex flex-col items-center gap-6">
-      {/* Mode tabs */}
-      <div className="flex gap-2 bg-neutral-800 rounded-lg p-1">
-        {(["Pomodoro", "Short break", "Long break", "Custom"] as ModeLabel[]).map((m) => (
-          <button
-            key={m}
-            onClick={() => handleModeChange(m)}
-            disabled={running}
-            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-              mode === m
-                ? "bg-red-500 text-white"
-                : "text-neutral-400 hover:text-white disabled:opacity-50"
-            }`}
-          >
-            {m}
-          </button>
-        ))}
+      {/* Mode tabs + settings gear */}
+      <div className="flex items-center gap-2">
+        <div className="flex gap-2 bg-neutral-800 rounded-lg p-1">
+          {(["Pomodoro", "Short break", "Long break", "Custom"] as ModeLabel[]).map((m) => (
+            <button
+              key={m}
+              onClick={() => handleModeChange(m)}
+              disabled={running}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                mode === m
+                  ? "bg-red-500 text-white"
+                  : "text-neutral-400 hover:text-white disabled:opacity-50"
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <Link
+          href="/settings"
+          className="p-1.5 text-neutral-500 hover:text-neutral-200 transition-colors rounded-md hover:bg-neutral-800"
+          title="Timer settings"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </Link>
       </div>
 
       {/* Last-session badge */}
