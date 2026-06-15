@@ -20,6 +20,7 @@ model User {
   workSessions  WorkSession[]
   dailyStats    DailyStats[]
   settings      UserSettings?
+  tasks         Task[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 }
@@ -100,4 +101,16 @@ model UserSettings {
   dailyGoalMinutes   Int      @default(480)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+}
+
+model Task {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title             String
+  expectedPomodoros Int      @default(1)
+  actualPomodoros   Int      @default(0)
+  completed         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 }

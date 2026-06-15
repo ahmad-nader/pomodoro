@@ -5,6 +5,7 @@ import { calculateDailyPlan } from "@/lib/plan";
 import PomodoroTimer from "@/components/timer/PomodoroTimer";
 import Heatmap from "@/components/dashboard/Heatmap";
 import StatsCards from "@/components/dashboard/StatsCards";
+import Tasks from "@/components/tasks/Tasks";
 
 const SETTING_DEFAULTS = {
   pomodoroDuration: 1500,
@@ -64,6 +65,18 @@ export default async function DashboardPage() {
     sessionCount: s.sessionCount,
   }));
 
+  // Fetch today's tasks
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const rawTasks = await db.task.findMany({
+    where: { userId, createdAt: { gte: today, lt: tomorrow } },
+    orderBy: { createdAt: "asc" },
+  });
+  const serializedTasks = rawTasks.map((t) => ({
+    ...t,
+    createdAt: t.createdAt.toISOString(),
+  }));
+
   return (
     <div className="min-h-screen bg-neutral-950 text-white">
       <header className="border-b border-neutral-800 px-6 py-4 flex items-center justify-between">
@@ -86,30 +99,36 @@ export default async function DashboardPage() {
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-10">
-        {/* Timer */}
-        <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 flex flex-col items-center">
-          <PomodoroTimer
-            initialSettings={{
-              pomodoroDuration: userSettings.pomodoroDuration,
-              shortBreakDuration: userSettings.shortBreakDuration,
-              longBreakDuration: userSettings.longBreakDuration,
-            }}
-            todaySessions={todayStat?.sessionCount ?? 0}
-            dailyPlan={dailyPlan}
-          />
-        </section>
+      <main className="max-w-6xl mx-auto px-6 py-10 flex flex-col gap-8">
+        {/* Top: two-column grid */}
+        <div className="grid grid-cols-[2fr_3fr] gap-6">
+          {/* Left — Timer */}
+          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 flex flex-col items-center">
+            <PomodoroTimer
+              initialSettings={{
+                pomodoroDuration: userSettings.pomodoroDuration,
+                shortBreakDuration: userSettings.shortBreakDuration,
+                longBreakDuration: userSettings.longBreakDuration,
+              }}
+              todaySessions={todayStat?.sessionCount ?? 0}
+              dailyPlan={dailyPlan}
+            />
+          </section>
 
-        {/* Stats cards */}
-        <StatsCards
-          streak={streak}
-          totalSeconds={totalSeconds}
-          todaySessions={todayStat?.sessionCount ?? 0}
-          dailyGoalMinutes={userSettings.dailyGoalMinutes}
-          dailyPlan={dailyPlan}
-        />
+          {/* Right — Stats auto-height, Tasks fills the rest */}
+          <div className="grid grid-rows-[auto_1fr] gap-6">
+            <StatsCards
+              streak={streak}
+              totalSeconds={totalSeconds}
+              todaySessions={todayStat?.sessionCount ?? 0}
+              dailyGoalMinutes={userSettings.dailyGoalMinutes}
+              dailyPlan={dailyPlan}
+            />
+            <Tasks initialTasks={serializedTasks} />
+          </div>
+        </div>
 
-        {/* Heatmap */}
+        {/* Bottom — Heatmap */}
         <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
           <Heatmap stats={serializedStats} />
         </section>
