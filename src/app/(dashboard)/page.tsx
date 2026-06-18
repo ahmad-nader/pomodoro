@@ -79,7 +79,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-neutral-950 text-white">
-      <header className="border-b border-neutral-800 px-6 py-4 flex items-center justify-between">
+      <header className="border-b border-neutral-800 px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xl">🕯️</span>
           <span className="font-semibold">Wick</span>
@@ -99,24 +99,24 @@ export default async function DashboardPage() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-10 flex flex-col gap-8">
-        {/* Top: two-column grid */}
-        <div className="grid grid-cols-[2fr_3fr] gap-6">
+      <main className="max-w-6xl mx-auto px-6 py-4">
+        <div className="grid grid-cols-[2fr_3fr] gap-4">
           {/* Left — Timer */}
-          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 flex flex-col items-center">
+          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-col">
             <PomodoroTimer
               initialSettings={{
                 pomodoroDuration: userSettings.pomodoroDuration,
                 shortBreakDuration: userSettings.shortBreakDuration,
                 longBreakDuration: userSettings.longBreakDuration,
+                dailyGoalMinutes: userSettings.dailyGoalMinutes,
               }}
               todaySessions={todayStat?.sessionCount ?? 0}
               dailyPlan={dailyPlan}
             />
           </section>
 
-          {/* Right — Stats auto-height, Tasks fills the rest */}
-          <div className="grid grid-rows-[auto_1fr] gap-6">
+          {/* Right — Stats, Tasks, Heatmap stacked */}
+          <div className="flex flex-col gap-3">
             <StatsCards
               streak={streak}
               totalSeconds={totalSeconds}
@@ -125,13 +125,11 @@ export default async function DashboardPage() {
               dailyPlan={dailyPlan}
             />
             <Tasks initialTasks={serializedTasks} />
+            <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4">
+              <Heatmap stats={serializedStats} />
+            </section>
           </div>
         </div>
-
-        {/* Bottom — Heatmap */}
-        <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
-          <Heatmap stats={serializedStats} />
-        </section>
       </main>
     </div>
   );

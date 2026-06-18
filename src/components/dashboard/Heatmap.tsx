@@ -49,7 +49,7 @@ export default function Heatmap({ stats }: HeatmapProps) {
 
   return (
     <div className="w-full">
-      <h3 className="text-sm font-medium text-neutral-400 mb-3">Last 9 months</h3>
+      <h3 className="text-xs font-medium text-neutral-400 mb-2">Last 9 months</h3>
       <div className="flex gap-1">
         {weeks.map((week, wi) => (
           <div key={wi} className="flex flex-col gap-1">

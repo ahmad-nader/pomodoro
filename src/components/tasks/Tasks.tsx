@@ -94,7 +94,7 @@ export default function Tasks({ initialTasks }: TasksProps) {
   }
 
   return (
-    <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6 h-full flex flex-col gap-4">
+    <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3">
       {/* Header */}
       <div className="flex items-center justify-between">
         <p className="text-xs text-neutral-400">Tasks</p>
@@ -117,7 +117,7 @@ export default function Tasks({ initialTasks }: TasksProps) {
         {tasks.map((task, i) => (
           <div
             key={task.id}
-            className={`flex items-center gap-3 py-2.5 group ${
+            className={`flex items-center gap-3 py-2 group ${
               i < tasks.length - 1 || adding ? "border-b border-neutral-800" : ""
             }`}
           >
@@ -194,7 +194,7 @@ export default function Tasks({ initialTasks }: TasksProps) {
 
         {/* Add form */}
         {adding && (
-          <div className="flex items-center gap-3 py-2.5">
+          <div className="flex items-center gap-3 py-2">
             <div className="w-3.5 h-3.5 shrink-0 rounded border border-neutral-700" />
             <input
               ref={titleInputRef}

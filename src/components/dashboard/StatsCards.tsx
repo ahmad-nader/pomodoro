@@ -43,13 +43,13 @@ export default function StatsCards({ streak, totalSeconds, todaySessions, dailyG
   }
 
   return (
-    <div className="grid grid-cols-3 gap-4">
+    <div className="grid grid-cols-3 gap-3">
       {/* Today */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-col justify-between">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3 flex flex-col justify-between">
         <div>
           <p className="text-xs text-neutral-400 mb-1">Today</p>
           <div className="flex items-baseline gap-1">
-            <p className={`text-2xl font-bold ${done ? "text-green-400" : "text-white"}`}>
+            <p className={`text-xl font-bold ${done ? "text-green-400" : "text-white"}`}>
               {todaySessions}
             </p>
             <span className="text-neutral-500 text-sm">/ {dailyPlan.totalSessions}</span>
@@ -98,16 +98,16 @@ export default function StatsCards({ streak, totalSeconds, todaySessions, dailyG
       </div>
 
       {/* Streak */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
         <p className="text-xs text-neutral-400 mb-1">Streak</p>
-        <p className="text-2xl font-bold text-white">{streak}</p>
+        <p className="text-xl font-bold text-white">{streak}</p>
         <p className="text-xs text-neutral-500">{streak === 1 ? "day" : "days"}</p>
       </div>
 
       {/* Total */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
         <p className="text-xs text-neutral-400 mb-1">Total focus</p>
-        <p className="text-2xl font-bold text-white">{formatHours(totalSeconds)}</p>
+        <p className="text-xl font-bold text-white">{formatHours(totalSeconds)}</p>
         <p className="text-xs text-neutral-500">all time</p>
       </div>
     </div>

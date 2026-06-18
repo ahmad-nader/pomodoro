@@ -10,9 +10,10 @@ interface SettingsFormProps {
     longBreakDuration: number;
     dailyGoalMinutes: number;
   };
+  onSave?: () => void;
 }
 
-export default function SettingsForm({ initialSettings }: SettingsFormProps) {
+export default function SettingsForm({ initialSettings, onSave }: SettingsFormProps) {
   const router = useRouter();
   const [pomMin, setPomMin] = useState(Math.round(initialSettings.pomodoroDuration / 60));
   const [shortMin, setShortMin] = useState(Math.round(initialSettings.shortBreakDuration / 60));
@@ -37,8 +38,11 @@ export default function SettingsForm({ initialSettings }: SettingsFormProps) {
     });
     setSaving(false);
     setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
     router.refresh();
+    setTimeout(() => {
+      setSaved(false);
+      onSave?.();
+    }, 800);
   }
 
   return (
