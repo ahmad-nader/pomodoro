@@ -2,75 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { DailyPlan } from "@/lib/plan";
 import SettingsForm from "@/components/settings/SettingsForm";
+import type { ModeLabel, PomodoroTimerProps, StoredSession } from "@/types/timer.types";
+import { formatTime, playCompletionSound, recordSession } from "@/lib/timer.utils";
 
 const STORAGE_KEY = "pomodoro_session";
-
-type ModeLabel = "Pomodoro" | "Short break" | "Long break" | "Custom" | "Stopwatch";
-
-export interface TimerSettings {
-  pomodoroDuration: number;
-  shortBreakDuration: number;
-  longBreakDuration: number;
-  dailyGoalMinutes: number;
-}
-
-interface StoredSession {
-  startedAt: string;
-  durationSeconds: number;
-  label: string;
-  isFocus: boolean;
-  isStopwatch: boolean;
-}
-
-export interface PomodoroTimerProps {
-  initialSettings: TimerSettings;
-  todaySessions: number;
-  dailyPlan: DailyPlan;
-}
-
-function pad(n: number) {
-  return String(n).padStart(2, "0");
-}
-
-function formatTime(seconds: number) {
-  const m = Math.floor(Math.abs(seconds) / 60);
-  const s = Math.abs(seconds) % 60;
-  return `${pad(m)}:${pad(s)}`;
-}
-
-function playCompletionSound() {
-  const ctx = new AudioContext();
-  const gain = ctx.createGain();
-  gain.connect(ctx.destination);
-  [[880, 0], [1100, 0.15], [1320, 0.3]].forEach(([freq, delay]) => {
-    const osc = ctx.createOscillator();
-    osc.connect(gain);
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.25, ctx.currentTime + delay);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.8);
-    osc.start(ctx.currentTime + delay);
-    osc.stop(ctx.currentTime + delay + 0.8);
-  });
-}
-
-async function recordSession(stored: StoredSession) {
-  const endedAt = new Date(
-    new Date(stored.startedAt).getTime() + stored.durationSeconds * 1000
-  ).toISOString();
-  await fetch("/api/sessions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      startedAt: stored.startedAt,
-      endedAt,
-      durationSeconds: stored.durationSeconds,
-      label: stored.label,
-    }),
-  });
-}
 
 export default function PomodoroTimer({ initialSettings, todaySessions, dailyPlan }: PomodoroTimerProps) {
   const s = initialSettings;
@@ -298,10 +234,8 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
 
   return (
     <div className="flex flex-col items-center w-full flex-1">
-      {/* Mode tabs + settings gear — pinned to top */}
       <div className="flex items-center gap-2">
         <div className="flex items-center gap-1 bg-neutral-800 rounded-lg p-1">
-          {/* Pomodoro suite */}
           {([
             { m: "Pomodoro" as ModeLabel, label: "Pomodoro" },
             { m: "Short break" as ModeLabel, label: "Short" },
@@ -319,10 +253,8 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
             </button>
           ))}
 
-          {/* Separator */}
           <div className="w-px bg-neutral-700 self-stretch my-0.5" />
 
-          {/* Freeform modes */}
           <button
             onClick={() => handleModeChange("Custom")}
             disabled={running}
