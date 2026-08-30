@@ -43,7 +43,7 @@ export default function StatsCards({ streak, totalSeconds, todaySessions, dailyG
   }
 
   return (
-    <div className="grid grid-cols-3 gap-3">
+    <div className="grid grid-cols-3 gap-3 shrink-0">
       {/* Today */}
       <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3 flex flex-col justify-between">
         <div>

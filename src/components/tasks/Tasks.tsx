@@ -94,9 +94,9 @@ export default function Tasks({ initialTasks }: TasksProps) {
   }
 
   return (
-    <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3">
+    <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3 flex-1 min-h-0">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between shrink-0">
         <p className="text-xs text-neutral-400">Tasks</p>
         {!adding && (
           <button
@@ -109,7 +109,7 @@ export default function Tasks({ initialTasks }: TasksProps) {
       </div>
 
       {/* Task list */}
-      <div className="flex flex-col flex-1">
+      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
         {tasks.length === 0 && !adding && (
           <p className="text-xs text-neutral-600 py-2">No tasks yet today.</p>
         )}
