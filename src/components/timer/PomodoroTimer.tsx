@@ -1,246 +1,47 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import SettingsForm from "@/components/settings/SettingsForm";
-import type { ModeLabel, PomodoroTimerProps, StoredSession } from "@/types/timer.types";
-import { formatTime, playCompletionSound, recordSession } from "@/lib/timer.utils";
+import TimerRing from "./TimerRing";
+import type { ModeLabel, PomodoroTimerProps } from "@/types/timer.types";
+import { useTimerSession } from "./useTimerSession";
 
-const STORAGE_KEY = "pomodoro_session";
-
-export default function PomodoroTimer({ initialSettings, todaySessions, dailyPlan }: PomodoroTimerProps) {
-  const s = initialSettings;
-  const [mode, setMode] = useState<ModeLabel>("Pomodoro");
-  const [customMinutes, setCustomMinutes] = useState(30);
-  const [timeLeft, setTimeLeft] = useState(s.pomodoroDuration);
-  const [elapsed, setElapsed] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [sessionLabel, setSessionLabel] = useState("Focus");
+export default function PomodoroTimer(props: PomodoroTimerProps) {
+  const s = props.initialSettings;
+  const { dailyPlan } = props;
+  const {
+    mode,
+    customMinutes,
+    timeLeft,
+    elapsed,
+    running,
+    sessionLabel,
+    setSessionLabel,
+    isLastSession,
+    totalSeconds,
+    progress,
+    ringColor,
+    displayTime,
+    handleStart,
+    handleStop,
+    handleStopStopwatch,
+    handleReset,
+    handleModeChange,
+    handleCustomMinutesChange,
+  } = useTimerSession(props);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const totalSecondsRef = useRef(s.pomodoroDuration);
-  const router = useRouter();
 
-  const isLastSession =
-    !running &&
-    mode === "Pomodoro" &&
-    dailyPlan.totalSessions > 0 &&
-    todaySessions === dailyPlan.totalSessions - 1 &&
-    dailyPlan.lastSessionDuration < s.pomodoroDuration;
-
-  const totalSeconds =
-    mode === "Custom" ? customMinutes * 60 :
-    mode === "Pomodoro" ? (isLastSession ? dailyPlan.lastSessionDuration : s.pomodoroDuration) :
-    mode === "Short break" ? s.shortBreakDuration :
-    mode === "Stopwatch" ? s.pomodoroDuration :
-    s.longBreakDuration;
-
-  totalSecondsRef.current = totalSeconds;
-
-  // Sync timeLeft when settings change (after modal save + router.refresh)
-  useEffect(() => {
-    if (running || mode === "Stopwatch") return;
-    if (mode === "Pomodoro") {
-      const newIsLast =
-        dailyPlan.totalSessions > 0 &&
-        todaySessions === dailyPlan.totalSessions - 1 &&
-        dailyPlan.lastSessionDuration < s.pomodoroDuration;
-      setTimeLeft(newIsLast ? dailyPlan.lastSessionDuration : s.pomodoroDuration);
-    } else if (mode === "Short break") {
-      setTimeLeft(s.shortBreakDuration);
-    } else if (mode === "Long break") {
-      setTimeLeft(s.longBreakDuration);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.pomodoroDuration, s.shortBreakDuration, s.longBreakDuration]);
-
-  // Sync timeLeft when todaySessions updates (last-session shortening)
-  useEffect(() => {
-    if (running || mode !== "Pomodoro") return;
-    if (timeLeft === s.pomodoroDuration || timeLeft === dailyPlan.lastSessionDuration) {
-      setTimeLeft(
-        todaySessions === dailyPlan.totalSessions - 1 &&
-        dailyPlan.lastSessionDuration < s.pomodoroDuration
-          ? dailyPlan.lastSessionDuration
-          : s.pomodoroDuration
-      );
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [todaySessions]);
-
-  // Mount: check localStorage for an in-progress or missed session
-  useEffect(() => {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    try {
-      const stored: StoredSession = JSON.parse(raw);
-      if (stored.isStopwatch) {
-        const el = Math.round((Date.now() - new Date(stored.startedAt).getTime()) / 1000);
-        setElapsed(el);
-        setMode("Stopwatch");
-        setSessionLabel(stored.label);
-        setRunning(true);
-      } else {
-        const deadline = new Date(stored.startedAt).getTime() + stored.durationSeconds * 1000;
-        const now = Date.now();
-        if (deadline > now) {
-          const remaining = Math.round((deadline - now) / 1000);
-          setTimeLeft(remaining);
-          setSessionLabel(stored.label);
-          setRunning(true);
-        } else {
-          if (stored.isFocus) {
-            recordSession(stored).finally(() => localStorage.removeItem(STORAGE_KEY));
-          } else {
-            localStorage.removeItem(STORAGE_KEY);
-          }
-        }
-      }
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  }, []);
-
-  // Countdown / stopwatch interval
-  useEffect(() => {
-    if (!running) {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      return;
-    }
-
-    if (mode === "Stopwatch") {
-      intervalRef.current = setInterval(() => {
-        setElapsed((prev) => {
-          document.title = `${formatTime(prev + 1)} | Wick`;
-          return prev + 1;
-        });
-      }, 1000);
-    } else {
-      intervalRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          document.title = `${formatTime(prev - 1)} | Wick`;
-          if (prev <= 1) {
-            clearInterval(intervalRef.current!);
-            setRunning(false);
-            document.title = "Wick";
-            const stored = localStorage.getItem(STORAGE_KEY);
-            playCompletionSound();
-            if (stored) {
-              try {
-                const parsed = JSON.parse(stored) as StoredSession;
-                if (parsed.isFocus) {
-                  recordSession(parsed).finally(() => {
-                    localStorage.removeItem(STORAGE_KEY);
-                    router.refresh();
-                  });
-                } else {
-                  localStorage.removeItem(STORAGE_KEY);
-                }
-              } catch {
-                localStorage.removeItem(STORAGE_KEY);
-              }
-            }
-            return totalSecondsRef.current;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-
-    return () => clearInterval(intervalRef.current!);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, mode]);
-
-  // Escape key to close settings modal
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setSettingsOpen(false);
-    }
-    if (settingsOpen) {
-      document.addEventListener("keydown", onKey);
-      return () => document.removeEventListener("keydown", onKey);
-    }
-  }, [settingsOpen]);
-
-  function handleStart() {
-    const stored: StoredSession = {
-      startedAt: new Date().toISOString(),
-      durationSeconds: mode === "Stopwatch" ? 0 : timeLeft,
-      label: sessionLabel,
-      isFocus: mode === "Pomodoro" || mode === "Custom" || mode === "Stopwatch",
-      isStopwatch: mode === "Stopwatch",
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-    setRunning(true);
-  }
-
-  function handleStop() {
-    localStorage.removeItem(STORAGE_KEY);
-    document.title = "Wick";
-    setRunning(false);
-  }
-
-  function handleStopStopwatch() {
-    setRunning(false);
-    document.title = "Wick";
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw && elapsed > 0) {
-      try {
-        const stored = JSON.parse(raw) as StoredSession;
-        recordSession({ ...stored, durationSeconds: elapsed }).finally(() => {
-          localStorage.removeItem(STORAGE_KEY);
-          router.refresh();
-        });
-      } catch {
-        localStorage.removeItem(STORAGE_KEY);
-      }
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-    setElapsed(0);
-  }
-
-  function handleReset() {
-    setTimeLeft(totalSeconds);
-  }
-
-  function handleModeChange(m: ModeLabel) {
-    if (running) return;
-    setMode(m);
-    if (m === "Pomodoro") {
-      const newIsLast =
-        dailyPlan.totalSessions > 0 &&
-        todaySessions === dailyPlan.totalSessions - 1 &&
-        dailyPlan.lastSessionDuration < s.pomodoroDuration;
-      setTimeLeft(newIsLast ? dailyPlan.lastSessionDuration : s.pomodoroDuration);
-    } else if (m === "Short break") {
-      setTimeLeft(s.shortBreakDuration);
-    } else if (m === "Long break") {
-      setTimeLeft(s.longBreakDuration);
-    } else if (m === "Custom") {
-      setTimeLeft(customMinutes * 60);
-    } else {
-      setElapsed(0);
-    }
-  }
-
-  const progress =
-    mode === "Stopwatch"
-      ? s.pomodoroDuration > 0 ? (elapsed % s.pomodoroDuration) / s.pomodoroDuration : 0
-      : totalSeconds > 0 ? (totalSeconds - timeLeft) / totalSeconds : 0;
-  const circumference = 2 * Math.PI * 76;
-  const ringColor = mode === "Stopwatch" ? "#3b82f6" : isLastSession ? "#f59e0b" : "#ef4444";
-  const displayTime = mode === "Stopwatch" ? formatTime(elapsed) : formatTime(timeLeft);
+  const pomodoroModes = [
+            { m: "Pomodoro" as ModeLabel, label: "Pomodoro" },
+            { m: "Short break" as ModeLabel, label: "Short" },
+            { m: "Long break" as ModeLabel, label: "Long" },
+          ]
 
   return (
     <div className="flex flex-col items-center w-full flex-1">
       <div className="flex items-center gap-2">
         <div className="flex items-center gap-1 bg-neutral-800 rounded-lg p-1">
-          {([
-            { m: "Pomodoro" as ModeLabel, label: "Pomodoro" },
-            { m: "Short break" as ModeLabel, label: "Short" },
-            { m: "Long break" as ModeLabel, label: "Long" },
-          ]).map(({ m, label }) => (
+          {pomodoroModes.map(({ m, label }) => (
             <button
               key={m}
               onClick={() => handleModeChange(m)}
@@ -280,7 +81,6 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
           </button>
         </div>
 
-        {/* Settings gear */}
         <button
           onClick={() => setSettingsOpen(true)}
           className="p-1.5 text-neutral-500 hover:text-neutral-200 transition-colors rounded-md hover:bg-neutral-800 shrink-0"
@@ -293,10 +93,8 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         </button>
       </div>
 
-      {/* Everything below tabs — vertically centered in remaining space */}
       <div className="flex flex-col items-center gap-3 flex-1 justify-center">
 
-      {/* Contextual hints */}
       {isLastSession && (
         <p className="text-xs text-amber-400">
           Final session · {Math.ceil(dailyPlan.lastSessionDuration / 60)}m to reach your goal
@@ -306,7 +104,6 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         <p className="text-xs text-blue-400">Counts up · stop when you&apos;re done to record</p>
       )}
 
-      {/* Label input */}
       <input
         type="text"
         value={sessionLabel}
@@ -316,29 +113,8 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         className="bg-neutral-800 border border-neutral-700 text-white rounded-lg px-4 py-1.5 text-sm w-44 text-center placeholder:text-neutral-500 disabled:opacity-50 disabled:cursor-default"
       />
 
-      {/* Circular timer */}
-      <div className="relative w-44 h-44 flex items-center justify-center">
-        <svg className="absolute inset-0 -rotate-90" width="176" height="176">
-          <circle cx="88" cy="88" r="76" fill="none" stroke="#262626" strokeWidth="7" />
-          <circle
-            cx="88"
-            cy="88"
-            r="76"
-            fill="none"
-            stroke={ringColor}
-            strokeWidth="7"
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference * (1 - progress)}
-            strokeLinecap="round"
-            className="transition-all duration-1000"
-          />
-        </svg>
-        <span className="text-4xl font-mono font-bold text-white tabular-nums">
-          {displayTime}
-        </span>
-      </div>
+      <TimerRing ringColor={ringColor} progress={progress} displayTime={displayTime} />
 
-      {/* Custom duration input */}
       {mode === "Custom" && !running && (
         <div className="flex items-center gap-2">
           <input
@@ -346,18 +122,13 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
             min={1}
             max={180}
             value={customMinutes}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setCustomMinutes(v);
-              setTimeLeft(v * 60);
-            }}
+            onChange={(e) => handleCustomMinutesChange(Number(e.target.value))}
             className="w-20 bg-neutral-800 border border-neutral-700 text-white rounded-lg px-3 py-1.5 text-sm text-center"
           />
           <span className="text-neutral-400 text-sm">minutes</span>
         </div>
       )}
 
-      {/* Controls */}
       {running ? (
         mode === "Stopwatch" ? (
           <button
@@ -400,9 +171,9 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         </button>
       )}
 
-      </div>{/* end centered block */}
+      </div>
 
-      {/* Settings modal */}
+    
       {settingsOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
