@@ -17,6 +17,7 @@
     "pg": "^8.21.0",
     "prisma": "^7.8.0",
     "react": "19.2.4",
+    "react-activity-calendar": "^3.2.1",
     "react-dom": "19.2.4",
     "react-timer-hook": "^4.0.6",
     "recharts": "^3.8.1",
