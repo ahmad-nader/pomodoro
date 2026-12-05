@@ -1,33 +1,48 @@
-const RADIUS = 76;
+const SIZE = 232;
+const STROKE = 10;
+const RADIUS = 104;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 interface TimerRingProps {
-  ringColor: string;
   progress: number;
   displayTime: string;
+  /** Tailwind stroke class for the progress arc, e.g. "stroke-red-500". */
+  ringClassName: string;
+  label: string;
+  labelClassName: string;
+  status: string;
 }
 
-export default function TimerRing({ ringColor, progress, displayTime }: TimerRingProps) {
+export default function TimerRing({
+  progress,
+  displayTime,
+  ringClassName,
+  label,
+  labelClassName,
+  status,
+}: TimerRingProps) {
+  const center = SIZE / 2;
   return (
-    <div className="relative w-44 h-44 flex items-center justify-center">
-      <svg className="absolute inset-0 -rotate-90" width="176" height="176">
-        <circle cx="88" cy="88" r={RADIUS} fill="none" stroke="#262626" strokeWidth="7" />
+    <div className="relative flex h-58 w-58 shrink-0 items-center justify-center">
+      <svg className="absolute inset-0 -rotate-90" width={SIZE} height={SIZE} aria-hidden>
+        <circle cx={center} cy={center} r={RADIUS} fill="none" strokeWidth={STROKE} className="stroke-neutral-800" />
         <circle
-          cx="88"
-          cy="88"
+          cx={center}
+          cy={center}
           r={RADIUS}
           fill="none"
-          stroke={ringColor}
-          strokeWidth="7"
+          strokeWidth={STROKE}
           strokeDasharray={CIRCUMFERENCE}
           strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
           strokeLinecap="round"
-          className="transition-all duration-1000"
+          className={`transition-[stroke-dashoffset,stroke] duration-1000 ${ringClassName}`}
         />
       </svg>
-      <span className="text-4xl font-mono font-bold text-white tabular-nums">
-        {displayTime}
-      </span>
+      <div className="flex flex-col items-center gap-1.5">
+        <span className={`text-xs font-semibold uppercase tracking-widest ${labelClassName}`}>{label}</span>
+        <span className="font-mono text-[52px] font-bold leading-none tabular-nums text-white">{displayTime}</span>
+        <span className="text-[13px] text-neutral-400">{status}</span>
+      </div>
     </div>
   );
 }

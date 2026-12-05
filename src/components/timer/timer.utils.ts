@@ -30,6 +30,10 @@ export function getElapsedMs(startedAt: string): number {
   return Date.now() - new Date(startedAt).getTime();
 }
 
+export function getExpiryFromNow(seconds: number): Date {
+  return new Date(Date.now() + seconds * 1000);
+}
+
 export function getDeadlineMs(startedAt: string, durationSeconds: number): number {
   return new Date(startedAt).getTime() + durationSeconds * 1000;
 }

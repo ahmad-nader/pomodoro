@@ -1,3 +1,4 @@
+import { User } from "lucide-react";
 import { requireAuth } from "@/lib/auth-helpers";
 import { signOut } from "@/lib/auth";
 import { getDashboardSettings, getDashboardStats, getTodayTasks } from "@/lib/dashboard-data";
@@ -5,70 +6,88 @@ import PomodoroTimer from "@/components/timer/PomodoroTimer";
 import Heatmap from "@/components/dashboard/Heatmap";
 import StatsCards from "@/components/dashboard/StatsCards";
 import Tasks from "@/components/tasks/Tasks";
+import SettingsDialog from "@/components/settings/SettingsDialog";
+import WickLogo from "@/components/ui/WickLogo";
 
 export default async function DashboardPage() {
   const session = await requireAuth();
   const userId = session.user!.id!;
 
-  const [{ userSettings, dailyPlan }, { serializedStats, todaySessionCount, streak, totalSeconds }, serializedTasks] =
-    await Promise.all([
-      getDashboardSettings(userId),
-      getDashboardStats(userId),
-      getTodayTasks(userId),
-    ]);
+  const [{ userSettings, dailyPlan }, stats, serializedTasks] = await Promise.all([
+    getDashboardSettings(userId),
+    getDashboardStats(userId),
+    getTodayTasks(userId),
+  ]);
+
+  const settings = {
+    pomodoroDuration: userSettings.pomodoroDuration,
+    shortBreakDuration: userSettings.shortBreakDuration,
+    longBreakDuration: userSettings.longBreakDuration,
+    dailyGoalMinutes: userSettings.dailyGoalMinutes,
+  };
 
   return (
-    <div className="h-screen flex flex-col bg-neutral-950 text-white overflow-hidden">
-      <header className="border-b border-neutral-800 px-6 py-3 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">🕯️</span>
+    <div className="flex min-h-screen flex-col bg-neutral-950 text-white lg:h-screen lg:overflow-hidden">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-neutral-800 px-6 py-3">
+        <div className="flex items-center gap-2.5">
+          <WickLogo />
           <span className="font-semibold">Wick</span>
         </div>
-        <div className="flex items-center gap-4">
-          <span className="text-sm text-neutral-400">{session.user?.name}</span>
+        <div className="flex items-center gap-2">
+          <SettingsDialog settings={settings} />
+          <div aria-hidden className="h-6 w-px bg-neutral-800" />
+          <div className="flex items-center gap-2.5 pl-1">
+            {session.user?.image ? (
+              // eslint-disable-next-line @next/next/no-img-element -- remote avatar; next/image would need remotePatterns config
+              <img src={session.user.image} alt="" className="h-8 w-8 rounded-full" />
+            ) : (
+              <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-800 text-neutral-400">
+                <User size={18} />
+              </span>
+            )}
+            <span className="hidden text-sm text-neutral-300 sm:inline">{session.user?.name}</span>
+          </div>
           <form
             action={async () => {
               "use server";
               await signOut({ redirectTo: "/login" });
             }}
           >
-            <button type="submit" className="text-sm text-neutral-400 hover:text-white transition-colors">
+            <button
+              type="submit"
+              className="rounded-lg px-2 py-2.5 text-sm text-neutral-400 transition-colors hover:text-white"
+            >
               Sign out
             </button>
           </form>
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 max-w-6xl w-full mx-auto px-6 py-4">
-        <div className="grid grid-cols-[2fr_3fr] gap-4 h-full min-h-0">
-          {/* Left — Timer */}
-          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-col min-h-0 overflow-y-auto">
-            <PomodoroTimer
-              initialSettings={{
-                pomodoroDuration: userSettings.pomodoroDuration,
-                shortBreakDuration: userSettings.shortBreakDuration,
-                longBreakDuration: userSettings.longBreakDuration,
-                dailyGoalMinutes: userSettings.dailyGoalMinutes,
-              }}
-              todaySessions={todaySessionCount}
-              dailyPlan={dailyPlan}
-            />
-          </section>
+      <main className="mx-auto grid w-full max-w-6xl min-h-0 flex-1 gap-4 p-4 sm:p-6 lg:grid-cols-[440px_minmax(0,1fr)]">
+        <section
+          aria-label="Timer"
+          className="rounded-2xl border border-neutral-800 bg-neutral-900 p-6 lg:min-h-0 lg:overflow-y-auto"
+        >
+          <PomodoroTimer
+            initialSettings={settings}
+            todaySessions={stats.todaySessionCount}
+            todaySeconds={stats.todaySeconds}
+            dailyPlan={dailyPlan}
+          />
+        </section>
 
-          {/* Right — Stats, Tasks, Heatmap stacked */}
-          <div className="flex flex-col gap-3 min-h-0">
-            <StatsCards
-              streak={streak}
-              totalSeconds={totalSeconds}
-              todaySessions={todaySessionCount}
-              dailyGoalMinutes={userSettings.dailyGoalMinutes}
-              dailyPlan={dailyPlan}
-            />
-            <Tasks initialTasks={serializedTasks} />
-            <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 shrink-0">
-              <Heatmap stats={serializedStats} />
-            </section>
-          </div>
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
+          <StatsCards
+            streak={stats.streak}
+            totalSeconds={stats.totalSeconds}
+            todaySessions={stats.todaySessionCount}
+            todaySeconds={stats.todaySeconds}
+            dailyGoalMinutes={settings.dailyGoalMinutes}
+            dailyPlan={dailyPlan}
+            lastSevenDays={stats.lastSevenDays}
+          />
+          <Tasks initialTasks={serializedTasks} />
+          <Heatmap stats={stats.serializedStats} />
         </div>
       </main>
     </div>

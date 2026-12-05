@@ -113,7 +113,16 @@ export default function LegacyPomodoroTimer(props: PomodoroTimerProps) {
         className="bg-neutral-800 border border-neutral-700 text-white rounded-lg px-4 py-1.5 text-sm w-44 text-center placeholder:text-neutral-500 disabled:opacity-50 disabled:cursor-default"
       />
 
-      <TimerRing ringColor={ringColor} progress={progress} displayTime={displayTime} />
+      <TimerRing
+        progress={progress}
+        displayTime={displayTime}
+        ringClassName={
+          ringColor === "#3b82f6" ? "stroke-blue-500" : ringColor === "#f59e0b" ? "stroke-amber-500" : "stroke-red-500"
+        }
+        label=""
+        labelClassName=""
+        status=""
+      />
 
       {mode === "Custom" && !running && (
         <div className="flex items-center gap-2">

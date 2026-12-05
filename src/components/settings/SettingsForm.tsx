@@ -1,149 +1,127 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import Stepper from "@/components/ui/Stepper";
+import { useUpdateSettings } from "@/hooks/use-update-settings";
+import { calculateDailyPlan } from "@/lib/plan";
+import { formatDuration } from "@/lib/utils";
+import type { TimerSettings } from "@/types/timer.types";
 
 interface SettingsFormProps {
-  initialSettings: {
-    pomodoroDuration: number;
-    shortBreakDuration: number;
-    longBreakDuration: number;
-    dailyGoalMinutes: number;
-  };
+  initialSettings: TimerSettings;
   onSave?: () => void;
+  onCancel?: () => void;
 }
 
-export default function SettingsForm({ initialSettings, onSave }: SettingsFormProps) {
-  const router = useRouter();
+const MAX_PLAN_DOTS = 24;
+const formatMinutes = (m: number) => `${m} min`;
+const formatGoal = (m: number) => formatDuration(m * 60);
+
+export default function SettingsForm({ initialSettings, onSave, onCancel }: SettingsFormProps) {
   const [pomMin, setPomMin] = useState(Math.round(initialSettings.pomodoroDuration / 60));
   const [shortMin, setShortMin] = useState(Math.round(initialSettings.shortBreakDuration / 60));
   const [longMin, setLongMin] = useState(Math.round(initialSettings.longBreakDuration / 60));
-  const [goalHours, setGoalHours] = useState(
-    parseFloat((initialSettings.dailyGoalMinutes / 60).toFixed(1))
-  );
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [goalMin, setGoalMin] = useState(initialSettings.dailyGoalMinutes);
+  const updateSettings = useUpdateSettings();
 
-  async function handleSave() {
-    setSaving(true);
-    await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        pomodoroDuration: Math.max(1, pomMin) * 60,
-        shortBreakDuration: Math.max(1, shortMin) * 60,
-        longBreakDuration: Math.max(1, longMin) * 60,
-        dailyGoalMinutes: Math.round(Math.max(0.5, goalHours) * 60),
-      }),
-    });
-    setSaving(false);
-    setSaved(true);
-    router.refresh();
-    setTimeout(() => {
-      setSaved(false);
-      onSave?.();
-    }, 800);
+  const plan = useMemo(
+    () => calculateDailyPlan(goalMin, pomMin * 60, shortMin * 60, longMin * 60),
+    [goalMin, pomMin, shortMin, longMin],
+  );
+  const lastIsShort = plan.lastSessionDuration < pomMin * 60;
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    updateSettings.mutate(
+      {
+        pomodoroDuration: pomMin * 60,
+        shortBreakDuration: shortMin * 60,
+        longBreakDuration: longMin * 60,
+        dailyGoalMinutes: goalMin,
+      },
+      { onSuccess: () => onSave?.() },
+    );
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-6">
-        <fieldset className="flex flex-col gap-4">
-          <legend className="text-xs font-medium text-neutral-400 uppercase tracking-widest mb-2">
-            Timer durations
-          </legend>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+      <fieldset className="flex flex-col">
+        <legend className="mb-2 text-xs font-semibold uppercase tracking-widest text-neutral-400">
+          Durations
+        </legend>
+        <Row label="Pomodoro" dotClass="bg-red-500">
+          <Stepper value={pomMin} onChange={setPomMin} min={5} max={120} step={5} format={formatMinutes}
+            decrementLabel="Shorter pomodoro" incrementLabel="Longer pomodoro" />
+        </Row>
+        <Row label="Short break" dotClass="bg-emerald-500">
+          <Stepper value={shortMin} onChange={setShortMin} min={1} max={30} format={formatMinutes}
+            decrementLabel="Shorter short break" incrementLabel="Longer short break" />
+        </Row>
+        <Row label="Long break" dotClass="bg-emerald-500">
+          <Stepper value={longMin} onChange={setLongMin} min={5} max={60} step={5} format={formatMinutes}
+            decrementLabel="Shorter long break" incrementLabel="Longer long break" />
+        </Row>
+      </fieldset>
 
-          <Field label="Pomodoro" unit="min">
-            <input
-              type="number"
-              min={1}
-              max={180}
-              value={pomMin}
-              onChange={(e) => setPomMin(Number(e.target.value))}
-              className="w-20 bg-neutral-800 border border-neutral-700 text-white rounded-lg px-3 py-2 text-sm text-center"
-            />
-          </Field>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-xs font-semibold uppercase tracking-widest text-neutral-400">
+          Daily goal
+        </legend>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[15px] text-white">Focus time per day</span>
+          <Stepper value={goalMin} onChange={setGoalMin} min={30} max={1440} step={30} format={formatGoal}
+            decrementLabel="Decrease daily goal" incrementLabel="Increase daily goal" />
+        </div>
+        <div className="flex flex-col gap-2.5 rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3.5">
+          <div className="flex flex-wrap gap-1" aria-hidden>
+            {Array.from({ length: Math.min(plan.totalSessions, MAX_PLAN_DOTS) }).map((_, i) => (
+              <span key={i} className={`h-2 w-6 rounded-full bg-red-500 ${(i + 1) % 4 === 0 ? "mr-2.5" : ""}`} />
+            ))}
+          </div>
+          <p className="text-[13px] text-neutral-400">
+            That’s <span className="font-semibold text-white">{plan.totalSessions} focus sessions</span> a
+            day, breaks included. Long break after every 4th.
+            {lastIsShort && ` The last one is ${formatDuration(plan.lastSessionDuration)}.`}
+          </p>
+        </div>
+      </fieldset>
 
-          <Field label="Short break" unit="min">
-            <input
-              type="number"
-              min={1}
-              max={60}
-              value={shortMin}
-              onChange={(e) => setShortMin(Number(e.target.value))}
-              className="w-20 bg-neutral-800 border border-neutral-700 text-white rounded-lg px-3 py-2 text-sm text-center"
-            />
-          </Field>
+      {updateSettings.isError && (
+        <p role="alert" className="text-sm text-red-400">
+          Couldn’t save your settings. Please try again.
+        </p>
+      )}
 
-          <Field label="Long break" unit="min">
-            <input
-              type="number"
-              min={1}
-              max={60}
-              value={longMin}
-              onChange={(e) => setLongMin(Number(e.target.value))}
-              className="w-20 bg-neutral-800 border border-neutral-700 text-white rounded-lg px-3 py-2 text-sm text-center"
-            />
-          </Field>
-        </fieldset>
-
-        <div className="border-t border-neutral-800" />
-
-        <fieldset className="flex flex-col gap-4">
-          <legend className="text-xs font-medium text-neutral-400 uppercase tracking-widest mb-2">
-            Daily goal
-          </legend>
-
-          <Field label="Target focus time" unit="hours" hint="Includes break time between sessions">
-            <input
-              type="number"
-              min={0.5}
-              max={24}
-              step={0.5}
-              value={goalHours}
-              onChange={(e) => setGoalHours(Number(e.target.value))}
-              className="w-20 bg-neutral-800 border border-neutral-700 text-white rounded-lg px-3 py-2 text-sm text-center"
-            />
-          </Field>
-        </fieldset>
+      <div className="flex justify-end gap-2.5">
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-11 rounded-xl bg-neutral-800 px-4.5 text-sm font-semibold text-white transition-colors hover:bg-neutral-700"
+          >
+            Cancel
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={updateSettings.isPending}
+          className="h-11 rounded-xl bg-neutral-200 px-5.5 text-sm font-semibold text-neutral-950 transition-colors hover:bg-white disabled:opacity-60"
+        >
+          {updateSettings.isPending ? "Saving…" : "Save changes"}
+        </button>
       </div>
-
-      <button
-        onClick={handleSave}
-        disabled={saving || saved}
-        className={`self-start px-6 py-2.5 rounded-xl font-semibold text-sm transition-colors ${
-          saved
-            ? "bg-green-500 text-white"
-            : "bg-red-500 hover:bg-red-400 text-white disabled:opacity-60"
-        }`}
-      >
-        {saved ? "Saved" : saving ? "Saving…" : "Save settings"}
-      </button>
-    </div>
+    </form>
   );
 }
 
-function Field({
-  label,
-  unit,
-  hint,
-  children,
-}: {
-  label: string;
-  unit: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
+function Row({ label, dotClass, children }: { label: string; dotClass: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="flex flex-col gap-0.5">
-        <span className="text-sm text-white">{label}</span>
-        {hint && <span className="text-xs text-neutral-500">{hint}</span>}
+    <div className="flex min-h-14 items-center justify-between gap-4 border-b border-neutral-800">
+      <div className="flex items-center gap-2.5">
+        <span aria-hidden className={`h-2 w-2 rounded-full ${dotClass}`} />
+        <span className="text-[15px] text-white">{label}</span>
       </div>
-      <div className="flex items-center gap-2">
-        {children}
-        <span className="text-sm text-neutral-500">{unit}</span>
-      </div>
+      {children}
     </div>
   );
 }

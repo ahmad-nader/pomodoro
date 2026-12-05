@@ -1,232 +1,205 @@
 "use client";
 
-import { useRef, useState } from "react";
-
-export interface TaskItem {
-  id: string;
-  title: string;
-  expectedPomodoros: number;
-  actualPomodoros: number;
-  completed: boolean;
-  createdAt: string;
-}
+import { useState, type FormEvent } from "react";
+import { Check, Minus, Plus, X } from "lucide-react";
+import Stepper from "@/components/ui/Stepper";
+import { isTempTask, useCreateTask, useDeleteTask, useTasks, useUpdateTask } from "@/hooks/use-tasks";
+import type { TaskChanges, TaskItem } from "@/types/task.types";
 
 interface TasksProps {
   initialTasks: TaskItem[];
 }
 
+const formatPomos = (n: number) => `${n} pomo`;
+
 export default function Tasks({ initialTasks }: TasksProps) {
-  const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
-  const [adding, setAdding] = useState(false);
+  const { data: tasks } = useTasks(initialTasks);
+  const createTask = useCreateTask();
+  const updateTask = useUpdateTask();
+  const deleteTask = useDeleteTask();
   const [newTitle, setNewTitle] = useState("");
   const [newExpected, setNewExpected] = useState(1);
-  const titleInputRef = useRef<HTMLInputElement>(null);
 
-  async function addTask() {
+  const doneCount = tasks.filter((t) => t.completed).length;
+  const hasError = createTask.isError || updateTask.isError || deleteTask.isError;
+
+  function handleAdd(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     const title = newTitle.trim();
     if (!title) return;
-
-    const tempId = `temp-${Date.now()}`;
-    const optimistic: TaskItem = {
-      id: tempId,
-      title,
-      expectedPomodoros: newExpected,
-      actualPomodoros: 0,
-      completed: false,
-      createdAt: new Date().toISOString(),
-    };
-
-    setTasks((prev) => [...prev, optimistic]);
+    createTask.mutate({ title, expectedPomodoros: newExpected });
     setNewTitle("");
     setNewExpected(1);
-    setAdding(false);
-
-    const res = await fetch("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, expectedPomodoros: newExpected }),
-    });
-    const created = (await res.json()) as TaskItem;
-    setTasks((prev) => prev.map((t) => (t.id === tempId ? created : t)));
   }
 
-  async function toggleComplete(id: string) {
-    const task = tasks.find((t) => t.id === id);
-    if (!task || id.startsWith("temp-")) return;
-    const next = !task.completed;
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: next } : t)));
-    await fetch(`/api/tasks/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ completed: next }),
-    });
-  }
-
-  async function changeActual(id: string, delta: number) {
-    if (id.startsWith("temp-")) return;
-    const task = tasks.find((t) => t.id === id);
-    if (!task) return;
-    const next = Math.max(0, task.actualPomodoros + delta);
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, actualPomodoros: next } : t)));
-    await fetch(`/api/tasks/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actualPomodoros: next }),
-    });
-  }
-
-  async function deleteTask(id: string) {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
-    if (!id.startsWith("temp-")) {
-      await fetch(`/api/tasks/${id}`, { method: "DELETE" });
-    }
-  }
-
-  function openAdding() {
-    setAdding(true);
-    setTimeout(() => titleInputRef.current?.focus(), 0);
-  }
-
-  function cancelAdding() {
-    setAdding(false);
-    setNewTitle("");
-    setNewExpected(1);
+  function update(id: string, changes: TaskChanges) {
+    if (isTempTask(id)) return;
+    updateTask.mutate({ id, changes });
   }
 
   return (
-    <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3 flex-1 min-h-0">
-      {/* Header */}
-      <div className="flex items-center justify-between shrink-0">
-        <p className="text-xs text-neutral-400">Tasks</p>
-        {!adding && (
-          <button
-            onClick={openAdding}
-            className="text-xs px-2 py-0.5 rounded border border-neutral-700 bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-white transition-colors"
-          >
-            + Add
-          </button>
+    <section
+      aria-labelledby="tasks-title"
+      className="flex min-h-0 flex-1 flex-col gap-1 rounded-2xl border border-neutral-800 bg-neutral-900 px-4 pb-3 pt-4"
+    >
+      <div className="flex shrink-0 items-baseline justify-between pb-1.5">
+        <h2 id="tasks-title" className="text-[15px] font-semibold">
+          Today’s tasks
+        </h2>
+        {tasks.length > 0 && (
+          <span className="text-xs text-neutral-400">
+            {doneCount} of {tasks.length} done
+          </span>
         )}
       </div>
 
-      {/* Task list */}
-      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
-        {tasks.length === 0 && !adding && (
-          <p className="text-xs text-neutral-600 py-2">No tasks yet today.</p>
+      <ul className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {tasks.length === 0 && (
+          <li className="px-2 py-3 text-sm text-neutral-400">No tasks yet. Add one below.</li>
         )}
-
-        {tasks.map((task, i) => (
-          <div
+        {tasks.map((task) => (
+          <TaskRow
             key={task.id}
-            className={`flex items-center gap-3 py-2 group ${
-              i < tasks.length - 1 || adding ? "border-b border-neutral-800" : ""
-            }`}
-          >
-            {/* Checkbox */}
-            <button
-              onClick={() => toggleComplete(task.id)}
-              className={`w-3.5 h-3.5 rounded shrink-0 border flex items-center justify-center transition-colors ${
-                task.completed
-                  ? "border-neutral-600 bg-neutral-700"
-                  : "border-neutral-600 hover:border-neutral-400"
-              }`}
-            >
-              {task.completed && (
-                <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
-                  <path d="M1.5 4L3 5.5L6.5 2" stroke="#a3a3a3" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
-            </button>
-
-            {/* Title */}
-            <span
-              className={`text-sm flex-1 min-w-0 truncate ${
-                task.completed ? "text-neutral-500 line-through decoration-neutral-600" : "text-white"
-              }`}
-            >
-              {task.title}
-            </span>
-
-            {/* Pomodoro dots */}
-            <div className="flex items-center gap-0.5 shrink-0">
-              {Array.from({ length: Math.max(task.expectedPomodoros, task.actualPomodoros) }).map((_, j) => (
-                <span
-                  key={j}
-                  className={`text-sm leading-none ${
-                    j < task.actualPomodoros ? "text-red-500" : "text-neutral-700"
-                  }`}
-                >
-                  ●
-                </span>
-              ))}
-            </div>
-
-            {/* Actual / expected */}
-            <span className="text-xs text-neutral-500 tabular-nums w-7 text-right shrink-0">
-              {task.actualPomodoros}/{task.expectedPomodoros}
-            </span>
-
-            {/* +/- controls */}
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                onClick={() => changeActual(task.id, -1)}
-                disabled={task.actualPomodoros === 0}
-                className="w-5 h-5 rounded text-xs text-neutral-500 hover:text-white hover:bg-neutral-700 transition-colors disabled:opacity-30 disabled:cursor-default flex items-center justify-center"
-              >
-                −
-              </button>
-              <button
-                onClick={() => changeActual(task.id, 1)}
-                className="w-5 h-5 rounded text-xs text-neutral-500 hover:text-white hover:bg-neutral-700 transition-colors flex items-center justify-center"
-              >
-                +
-              </button>
-            </div>
-
-            {/* Delete */}
-            <button
-              onClick={() => deleteTask(task.id)}
-              className="text-neutral-700 hover:text-red-400 transition-colors text-sm leading-none shrink-0 opacity-0 group-hover:opacity-100"
-            >
-              ×
-            </button>
-          </div>
+            task={task}
+            onToggle={() => update(task.id, { completed: !task.completed })}
+            onChangeCount={(delta) =>
+              update(task.id, { actualPomodoros: Math.max(0, task.actualPomodoros + delta) })
+            }
+            onDelete={() => deleteTask.mutate(task.id)}
+          />
         ))}
+      </ul>
 
-        {/* Add form */}
-        {adding && (
-          <div className="flex items-center gap-3 py-2">
-            <div className="w-3.5 h-3.5 shrink-0 rounded border border-neutral-700" />
-            <input
-              ref={titleInputRef}
-              type="text"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") addTask();
-                if (e.key === "Escape") cancelAdding();
-              }}
-              placeholder="Task name…"
-              className="flex-1 bg-transparent text-sm text-white placeholder:text-neutral-600 outline-none min-w-0"
-            />
-            <div className="flex items-center gap-1 shrink-0 text-xs text-neutral-500">
-              <button onClick={() => setNewExpected((n) => Math.max(1, n - 1))} className="w-5 h-5 flex items-center justify-center rounded hover:bg-neutral-700 hover:text-white transition-colors">−</button>
-              <span className="w-4 text-center tabular-nums text-neutral-300">{newExpected}</span>
-              <button onClick={() => setNewExpected((n) => Math.min(20, n + 1))} className="w-5 h-5 flex items-center justify-center rounded hover:bg-neutral-700 hover:text-white transition-colors">+</button>
-              <span className="ml-1">pomo</span>
-            </div>
-            <button
-              onClick={addTask}
-              disabled={!newTitle.trim()}
-              className="text-xs px-2 py-0.5 rounded border border-neutral-700 bg-neutral-800 text-neutral-300 hover:bg-neutral-700 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-default shrink-0"
-            >
-              Save
-            </button>
-            <button onClick={cancelAdding} className="text-neutral-600 hover:text-neutral-300 text-sm transition-colors shrink-0">
-              ×
-            </button>
-          </div>
-        )}
+      {hasError && (
+        <p role="alert" className="shrink-0 text-xs text-red-400">
+          Couldn’t save that change. It’s been undone.
+        </p>
+      )}
+
+      <form
+        onSubmit={handleAdd}
+        className="mt-1 flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-800 pt-2.5"
+      >
+        <label htmlFor="new-task" className="sr-only">
+          New task
+        </label>
+        <input
+          id="new-task"
+          type="text"
+          value={newTitle}
+          maxLength={200}
+          onChange={(e) => setNewTitle(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setNewTitle("");
+          }}
+          placeholder="Add a task…"
+          className="h-10 min-w-0 flex-[1_1_200px] rounded-[10px] border border-neutral-700 bg-neutral-950 px-3 text-sm text-white placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none"
+        />
+        <Stepper
+          value={newExpected}
+          onChange={setNewExpected}
+          min={1}
+          max={20}
+          format={formatPomos}
+          decrementLabel="Fewer pomodoros"
+          incrementLabel="More pomodoros"
+        />
+        <button
+          type="submit"
+          disabled={!newTitle.trim()}
+          className="h-10 rounded-[10px] bg-neutral-200 px-4 text-sm font-semibold text-neutral-950 transition-colors hover:bg-white disabled:opacity-40"
+        >
+          Add
+        </button>
+      </form>
+    </section>
+  );
+}
+
+interface TaskRowProps {
+  task: TaskItem;
+  onToggle: () => void;
+  onChangeCount: (delta: number) => void;
+  onDelete: () => void;
+}
+
+function TaskRow({ task, onToggle, onChangeCount, onDelete }: TaskRowProps) {
+  const pending = isTempTask(task.id);
+  const pipCount = Math.max(task.expectedPomodoros, task.actualPomodoros);
+  const smallButton =
+    "flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent";
+
+  return (
+    <li className={`group flex min-h-12 items-center gap-2.5 rounded-[10px] px-2 ${pending ? "opacity-60" : ""}`}>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={task.completed}
+        aria-label={task.title}
+        disabled={pending}
+        onClick={onToggle}
+        className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center"
+      >
+        <span
+          className={`flex h-5 w-5 items-center justify-center rounded-md border-[1.5px] transition-colors ${
+            task.completed ? "border-neutral-400 bg-neutral-400" : "border-neutral-500 group-hover:border-neutral-300"
+          }`}
+        >
+          {task.completed && <Check size={12} strokeWidth={3.5} className="text-neutral-950" aria-hidden />}
+        </span>
+      </button>
+
+      <span
+        className={`min-w-0 flex-1 truncate text-sm ${
+          task.completed ? "text-neutral-400 line-through decoration-neutral-500" : "text-white"
+        }`}
+      >
+        {task.title}
+      </span>
+
+      <div className="flex shrink-0 gap-1" aria-hidden>
+        {Array.from({ length: pipCount }).map((_, j) => (
+          <span
+            key={j}
+            className={`h-2 w-2 rounded-full ${
+              j < task.actualPomodoros ? (task.completed ? "bg-neutral-500" : "bg-red-500") : "bg-neutral-700"
+            }`}
+          />
+        ))}
       </div>
-    </div>
+      <span className="w-8 shrink-0 text-right text-xs tabular-nums text-neutral-400">
+        <span className="sr-only">Pomodoros: </span>
+        {task.actualPomodoros}/{task.expectedPomodoros}
+      </span>
+
+      <div className="flex shrink-0 gap-0.5">
+        <button
+          type="button"
+          aria-label={`Remove a pomodoro from ${task.title}`}
+          disabled={pending || task.actualPomodoros === 0}
+          onClick={() => onChangeCount(-1)}
+          className={smallButton}
+        >
+          <Minus size={14} aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label={`Add a pomodoro to ${task.title}`}
+          disabled={pending}
+          onClick={() => onChangeCount(1)}
+          className={smallButton}
+        >
+          <Plus size={14} aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label={`Delete ${task.title}`}
+          onClick={onDelete}
+          className={`${smallButton} opacity-0 hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100`}
+        >
+          <X size={14} aria-hidden />
+        </button>
+      </div>
+    </li>
   );
 }

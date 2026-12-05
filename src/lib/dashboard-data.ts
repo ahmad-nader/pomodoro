@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { calculateDailyPlan, type DailyPlan } from "@/lib/plan";
-import type { TaskItem } from "@/components/tasks/Tasks";
+import type { TaskItem } from "@/types/task.types";
 
 const SETTING_DEFAULTS = {
   pomodoroDuration: 1500,
@@ -38,11 +38,20 @@ export interface DayStat {
   sessionCount: number;
 }
 
+export interface WeekDay {
+  date: string;
+  label: string;
+  active: boolean;
+  isToday: boolean;
+}
+
 export async function getDashboardStats(userId: string): Promise<{
   serializedStats: DayStat[];
   todaySessionCount: number;
+  todaySeconds: number;
   streak: number;
   totalSeconds: number;
+  lastSevenDays: WeekDay[];
 }> {
   const since = new Date();
   since.setDate(since.getDate() - 90);
@@ -71,6 +80,19 @@ export async function getDashboardStats(userId: string): Promise<{
     cursor.setDate(cursor.getDate() - 1);
   }
 
+  const lastSevenDays: WeekDay[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = new Date(today);
+    day.setDate(day.getDate() - i);
+    const key = day.toISOString().split("T")[0];
+    lastSevenDays.push({
+      date: key,
+      label: day.toLocaleDateString("en-US", { weekday: "narrow" }),
+      active: (statsByDate.get(key)?.sessionCount ?? 0) > 0,
+      isToday: i === 0,
+    });
+  }
+
   const totalSeconds = stats.reduce((sum, s) => sum + s.totalSeconds, 0);
 
   const serializedStats = stats.map((s) => ({
@@ -82,8 +104,10 @@ export async function getDashboardStats(userId: string): Promise<{
   return {
     serializedStats,
     todaySessionCount: todayStat?.sessionCount ?? 0,
+    todaySeconds: todayStat?.totalSeconds ?? 0,
     streak,
     totalSeconds,
+    lastSevenDays,
   };
 }
 

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { ActivityCalendar, type Activity } from "react-activity-calendar";
 import "react-activity-calendar/tooltips.css";
+import { formatDuration } from "@/lib/utils";
 
 interface DayStat {
   date: string;
@@ -16,7 +17,7 @@ interface HeatmapProps {
 
 const WEEKS = 36;
 
-const THEME = { dark: ["#262626", "#7f1d1d", "#b91c1c", "#ef4444", "#f87171"] };
+const THEME = { dark: ["#262626", "#7f1d1d", "#b91c1c", "#ef4444", "#fca5a5"] };
 
 function getLevel(seconds: number): number {
   if (seconds === 0) return 0;
@@ -24,13 +25,6 @@ function getLevel(seconds: number): number {
   if (seconds < 7200) return 2;
   if (seconds < 14400) return 3;
   return 4;
-}
-
-function formatHours(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (h === 0) return `${m}m`;
-  return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
 function toDateKey(d: Date) {
@@ -42,7 +36,6 @@ export default function Heatmap({ stats }: HeatmapProps) {
     () => new Map(stats.map((s) => [s.date.split("T")[0], s.sessionCount])),
     [stats],
   );
-
 
   const data = useMemo<Activity[]>(() => {
     const today = new Date();
@@ -68,7 +61,7 @@ export default function Heatmap({ stats }: HeatmapProps) {
         text: (a: Activity) => {
           if (a.count === 0) return a.date;
           const sessions = sessionsByDate.get(a.date) ?? 0;
-          return `${a.date}: ${formatHours(a.count)} (${sessions} session${sessions !== 1 ? "s" : ""})`;
+          return `${a.date}: ${formatDuration(a.count)} (${sessions} session${sessions !== 1 ? "s" : ""})`;
         },
       },
     }),
@@ -76,20 +69,28 @@ export default function Heatmap({ stats }: HeatmapProps) {
   );
 
   return (
-    <div className="w-full">
-      <h3 className="text-xs font-medium text-neutral-400 mb-2">Last 9 months</h3>
+    <section
+      aria-labelledby="heatmap-title"
+      className="flex shrink-0 flex-col gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="heatmap-title" className="text-[15px] font-semibold">
+          Focus history
+        </h2>
+        <span className="text-xs text-neutral-400">Last {WEEKS} weeks · hover a day for details</span>
+      </div>
       <ActivityCalendar
         data={data}
         theme={THEME}
         colorScheme="dark"
         blockSize={12}
         blockMargin={4}
-        blockRadius={2}
+        blockRadius={3}
         fontSize={12}
         showTotalCount={false}
         tooltips={tooltips}
-        className="text-neutral-500"
+        className="text-neutral-400"
       />
-    </div>
+    </section>
   );
 }

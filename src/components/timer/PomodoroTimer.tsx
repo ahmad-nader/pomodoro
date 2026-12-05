@@ -1,27 +1,98 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTimer, useStopwatch } from "react-timer-hook";
+import { Check, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import {
   formatTime,
   getModeDuration,
   computeProgress,
   getElapsedMs,
   getDeadlineMs,
+  getExpiryFromNow,
   readStoredSession,
   writeStoredSession,
   clearStoredSession,
   type Mode,
 } from "./timer.utils";
-import { recordSession } from "@/lib/timer.utils";
 import TimerRing from "./TimerRing";
+import { useRecordSession } from "@/hooks/use-record-session";
+import { formatDuration } from "@/lib/utils";
 import type { PomodoroTimerProps, StoredSession } from "@/types/timer.types";
 
-export default function PomodoroTimer(props: PomodoroTimerProps) {
-  const { pomodoroDuration, dailyGoalMinutes } = props.initialSettings;
-  const router = useRouter();
+interface ModeStyle {
+  value: Mode;
+  label: string;
+  phase: string;
+  idleStatus: string;
+  /** Selected pill and primary button: dark enough for white text (WCAG AA). */
+  solid: string;
+  hoverText: string;
+  ring: string;
+  text: string;
+  bar: string;
+}
+
+// Each mode has its own accent: red for focus, emerald for breaks, blue for stopwatch.
+const MODE_OPTIONS: ModeStyle[] = [
+  {
+    value: "Pomodoro",
+    label: "Pomodoro",
+    phase: "Focus",
+    idleStatus: "Recorded when it ends",
+    solid: "bg-red-600 hover:bg-red-500",
+    hoverText: "hover:text-red-300",
+    ring: "stroke-red-500",
+    text: "text-red-400",
+    bar: "bg-red-500",
+  },
+  {
+    value: "Short break",
+    label: "Short",
+    phase: "Short break",
+    idleStatus: "Breaks aren’t recorded",
+    solid: "bg-emerald-700 hover:bg-emerald-600",
+    hoverText: "hover:text-emerald-300",
+    ring: "stroke-emerald-500",
+    text: "text-emerald-400",
+    bar: "bg-emerald-500",
+  },
+  {
+    value: "Long break",
+    label: "Long",
+    phase: "Long break",
+    idleStatus: "Breaks aren’t recorded",
+    solid: "bg-emerald-700 hover:bg-emerald-600",
+    hoverText: "hover:text-emerald-300",
+    ring: "stroke-emerald-500",
+    text: "text-emerald-400",
+    bar: "bg-emerald-500",
+  },
+  {
+    value: "Stopwatch",
+    label: "Stopwatch",
+    phase: "Stopwatch",
+    idleStatus: "Counts up · tick to save",
+    solid: "bg-blue-600 hover:bg-blue-500",
+    hoverText: "hover:text-blue-300",
+    ring: "stroke-blue-500",
+    text: "text-blue-400",
+    bar: "bg-blue-500",
+  },
+];
+
+const MAX_SESSION_DOTS = 12;
+const ICON_BUTTON =
+  "flex h-12 w-12 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800 text-neutral-300 transition-colors hover:bg-neutral-700 hover:text-white disabled:opacity-40 disabled:hover:bg-neutral-800";
+
+interface Props extends PomodoroTimerProps {
+  todaySeconds: number;
+}
+
+export default function PomodoroTimer({ initialSettings, todaySessions, dailyPlan, todaySeconds }: Props) {
+  const { pomodoroDuration, dailyGoalMinutes } = initialSettings;
   const [mode, setMode] = useState<Mode>("Pomodoro");
   const sessionRef = useRef<StoredSession | null>(null);
+  const recordSession = useRecordSession();
 
   function persistSession(stored: StoredSession) {
     sessionRef.current = stored;
@@ -36,27 +107,16 @@ export default function PomodoroTimer(props: PomodoroTimerProps) {
   function finishSession(stored: StoredSession | null, durationSecondsOverride?: number) {
     clearSession();
     if (!stored || !stored.isFocus) return;
-    recordSession({
+    recordSession.mutate({
       ...stored,
       durationSeconds: durationSecondsOverride ?? stored.durationSeconds,
-    })
-      .catch((err) => console.error("Failed to record session", err))
-      .finally(() => router.refresh());
+    });
   }
 
   const time = new Date();
   time.setSeconds(time.getSeconds() + pomodoroDuration);
   const expiryTimestamp = time;
-  const {
-    totalSeconds,
-    seconds,
-    minutes,
-    isRunning,
-    start,
-    pause,
-    resume,
-    restart,
-  } = useTimer({
+  const { totalSeconds, seconds, minutes, isRunning, pause, resume, restart } = useTimer({
     expiryTimestamp,
     onExpire: () => finishSession(sessionRef.current),
     interval: 20,
@@ -101,7 +161,7 @@ export default function PomodoroTimer(props: PomodoroTimerProps) {
   function changeMode(next: Mode, durationSeconds: number) {
     clearSession();
     setMode(next);
-    restart(new Date(Date.now() + durationSeconds * 1000), false);
+    restart(getExpiryFromNow(durationSeconds), false);
   }
 
   function stopStopwatchAndRecord() {
@@ -122,84 +182,178 @@ export default function PomodoroTimer(props: PomodoroTimerProps) {
     if (next === "Stopwatch") {
       setMode("Stopwatch");
     } else {
-      changeMode(next, getModeDuration(next, props.initialSettings));
+      changeMode(next, getModeDuration(next, initialSettings));
     }
   }
 
-  const modeDuration = getModeDuration(mode, props.initialSettings);
-  const progress = computeProgress(mode, modeDuration, totalSeconds);
+  // Skipping never records the current session. A skipped Pomodoro goes to the break that
+  // would follow it (long after every 4th session); a skipped break goes back to Pomodoro.
+  function handleSkip() {
+    const next: Mode =
+      mode === "Pomodoro" ? ((todaySessions + 1) % 4 === 0 ? "Long break" : "Short break") : "Pomodoro";
+    changeMode(next, getModeDuration(next, initialSettings));
+  }
+
+  function handleStartPause() {
+    if (mode === "Stopwatch") {
+      if (isStopwatchRunning) {
+        pauseStopwatch();
+        return;
+      }
+      if (!sessionRef.current) {
+        persistSession({
+          startedAt: new Date().toISOString(),
+          durationSeconds: 0,
+          label: "Focus",
+          isFocus: true,
+          isStopwatch: true,
+        });
+      }
+      startStopwatch();
+      return;
+    }
+    if (isRunning) {
+      pause();
+      return;
+    }
+    if (!sessionRef.current) {
+      persistSession({
+        startedAt: new Date().toISOString(),
+        durationSeconds: modeDuration,
+        label: "Focus",
+        isFocus: mode === "Pomodoro",
+        isStopwatch: false,
+      });
+    }
+    resume();
+  }
+
+  function handleReset() {
+    clearSession();
+    if (mode === "Stopwatch") {
+      resetStopwatch(undefined, false);
+    } else {
+      restart(getExpiryFromNow(modeDuration), false);
+    }
+  }
+
+  const style = MODE_OPTIONS.find((o) => o.value === mode) ?? MODE_OPTIONS[0];
+  const isStopwatch = mode === "Stopwatch";
+  const running = isStopwatch ? isStopwatchRunning : isRunning;
+  const modeDuration = getModeDuration(mode, initialSettings);
+  const progress = isStopwatch ? 1 : computeProgress(mode, modeDuration, totalSeconds);
+  const started = isStopwatch ? stopwatchTotalSeconds > 0 : totalSeconds < modeDuration;
+
+  const status = running
+    ? isStopwatch
+      ? "Running · tick to save"
+      : "In progress"
+    : started
+      ? "Paused"
+      : style.idleStatus;
+
+  const plannedSessions = dailyPlan.totalSessions;
+  const goalReached = plannedSessions > 0 && todaySessions >= plannedSessions;
+  const goalSeconds = dailyGoalMinutes * 60;
+  const goalProgress = goalSeconds > 0 ? Math.min(todaySeconds / goalSeconds, 1) : 0;
 
   return (
-    <div>
+    <div className="flex h-full min-h-150 flex-col items-center justify-between gap-6">
+      <div className="flex items-center gap-1 rounded-xl border border-neutral-800 bg-neutral-950 p-1">
+        {MODE_OPTIONS.map((option) => (
+          <Fragment key={option.value}>
+            {option.value === "Stopwatch" && <div aria-hidden className="mx-0.5 my-1.5 w-px self-stretch bg-neutral-700" />}
+            <button
+              type="button"
+              onClick={() => handleModeSelect(option.value)}
+              aria-pressed={mode === option.value}
+              className={`min-h-10 rounded-lg px-3.5 text-[13px] font-medium transition-colors ${
+                mode === option.value ? `${option.solid} text-white` : `text-neutral-400 ${option.hoverText}`
+              }`}
+            >
+              {option.label}
+            </button>
+          </Fragment>
+        ))}
+      </div>
+
       <TimerRing
-        ringColor="#ef4444"
         progress={progress}
+        ringClassName={style.ring}
+        label={style.phase}
+        labelClassName={style.text}
+        status={status}
         displayTime={
-          mode === "Stopwatch"
-            ? formatTime(stopwatchMinutes, stopwatchSeconds)
-            : formatTime(minutes, seconds)
+          isStopwatch ? formatTime(stopwatchMinutes, stopwatchSeconds) : formatTime(minutes, seconds)
         }
       />
-      <button
-        onClick={() => {
-          if (mode !== "Stopwatch") {
-            if (isRunning) {
-              pause();
-            } else {
-              if (!sessionRef.current) {
-                persistSession({
-                  startedAt: new Date().toISOString(),
-                  durationSeconds: modeDuration,
-                  label: "Focus",
-                  isFocus: mode === "Pomodoro",
-                  isStopwatch: false,
-                });
-              }
-              resume();
-            }
-          } else {
-            if (isStopwatchRunning) {
-              pauseStopwatch();
-            } else {
-              if (!sessionRef.current) {
-                persistSession({
-                  startedAt: new Date().toISOString(),
-                  durationSeconds: 0,
-                  label: "Focus",
-                  isFocus: true,
-                  isStopwatch: true,
-                });
-              }
-              startStopwatch();
-            }
-          }
-        }}
-      >
-        {mode === "Stopwatch"
-          ? isStopwatchRunning
-            ? "Pause"
-            : "Start"
-          : isRunning
-            ? "Pause"
-            : "Start"}
-      </button>
-      <button
-        onClick={() => {
-          clearSession();
-          if (mode === "Stopwatch") {
-            resetStopwatch(undefined, false);
-          } else {
-            restart(new Date(Date.now() + modeDuration * 1000), false);
-          }
-        }}
-      >
-        Reset
-      </button>
-      <div>
-        <button onClick={() => handleModeSelect("Pomodoro")}>Pomodoro</button>
-        <button onClick={() => handleModeSelect("Short break")}>Short</button>
-        <button onClick={() => handleModeSelect("Long break")}>Long</button>
-        <button onClick={() => handleModeSelect("Stopwatch")}>Stopwatch</button>
+
+      {plannedSessions > 0 && (
+        <div className="flex flex-col items-center gap-2">
+          {plannedSessions <= MAX_SESSION_DOTS && (
+            <div aria-hidden className="flex gap-1.5">
+              {Array.from({ length: plannedSessions }).map((_, i) => (
+                <span
+                  key={i}
+                  className={`h-2 w-2 rounded-full ${
+                    i < todaySessions ? style.bar : i === todaySessions ? "bg-white" : "bg-neutral-700"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+          <span className="text-[13px] text-neutral-400">
+            {goalReached
+              ? `Daily goal reached · ${todaySessions} sessions`
+              : `Session ${todaySessions + 1} of ${plannedSessions} today`}
+          </span>
+        </div>
+      )}
+
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={handleReset} aria-label="Reset" title="Reset" className={ICON_BUTTON}>
+          <RotateCcw size={20} aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={handleStartPause}
+          className={`flex h-13 min-w-37 items-center justify-center gap-2 rounded-full px-6 text-base font-semibold text-white transition-colors ${style.solid}`}
+        >
+          {running ? <Pause size={20} fill="currentColor" aria-hidden /> : <Play size={20} fill="currentColor" aria-hidden />}
+          {running ? "Pause" : "Start"}
+        </button>
+        {isStopwatch ? (
+          <button
+            type="button"
+            onClick={stopStopwatchAndRecord}
+            disabled={stopwatchTotalSeconds === 0}
+            aria-label="Finish and save session"
+            title="Finish and save"
+            className={ICON_BUTTON}
+          >
+            <Check size={20} strokeWidth={2.25} aria-hidden />
+          </button>
+        ) : (
+          <button type="button" onClick={handleSkip} aria-label="Skip to next" title="Skip to next" className={ICON_BUTTON}>
+            <SkipForward size={20} aria-hidden />
+          </button>
+        )}
+      </div>
+
+      <div className="flex w-full flex-col gap-2 border-t border-neutral-800 pt-4">
+        <div className="flex justify-between text-[13px]">
+          <span className="text-neutral-400">Today</span>
+          <span>
+            <span className="font-semibold">{formatDuration(todaySeconds)}</span>
+            <span className="text-neutral-400"> of {formatDuration(goalSeconds)} goal</span>
+          </span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-neutral-800">
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${style.bar}`}
+            style={{ width: `${goalProgress * 100}%` }}
+          />
+        </div>
       </div>
     </div>
   );
