@@ -30,7 +30,7 @@ export async function recordSession(stored: StoredSession) {
   const endedAt = new Date(
     new Date(stored.startedAt).getTime() + stored.durationSeconds * 1000
   ).toISOString();
-  await fetch("/api/sessions", {
+  const res = await fetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -40,4 +40,5 @@ export async function recordSession(stored: StoredSession) {
       label: stored.label,
     }),
   });
+  if (!res.ok) throw new Error(`Failed to record session (${res.status})`);
 }
