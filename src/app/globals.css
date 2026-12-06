@@ -18,6 +18,10 @@
     --foreground: #ededed;
   }
 }
+.react-activity-calendar__calendar {
+  width: 100%;
+  height: auto;
+}
 
 body {
   background: var(--background);

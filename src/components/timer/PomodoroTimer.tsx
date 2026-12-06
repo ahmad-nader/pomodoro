@@ -254,11 +254,10 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
 
   const plannedSessions = dailyPlan.totalSessions;
   const goalReached = plannedSessions > 0 && todaySessions >= plannedSessions;
-  const goalSeconds = dailyGoalMinutes * 60;
-  const goalProgress = goalSeconds > 0 ? Math.min(todaySeconds / goalSeconds, 1) : 0;
+  const focusSummary = `${formatDuration(todaySeconds)} of ${formatDuration(dailyGoalMinutes * 60)} focused`;
 
   return (
-    <div className="flex h-full min-h-150 flex-col items-center justify-between gap-6">
+    <div className="flex h-full flex-col items-center justify-between gap-3">
       <div className="flex items-center gap-1 rounded-xl border border-neutral-800 bg-neutral-950 p-1">
         {MODE_OPTIONS.map((option) => (
           <Fragment key={option.value}>
@@ -277,38 +276,41 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         ))}
       </div>
 
-      <TimerRing
-        progress={progress}
-        ringClassName={style.ring}
-        label={style.phase}
-        labelClassName={style.text}
-        status={status}
-        displayTime={
-          isStopwatch ? formatTime(stopwatchMinutes, stopwatchSeconds) : formatTime(minutes, seconds)
-        }
-      />
+      {/* The ring fills whatever space is left; min-h keeps it readable on very short screens. */}
+      <div className="flex min-h-40 w-full flex-1 items-center justify-center [container-type:size]">
+        <TimerRing
+          progress={progress}
+          ringClassName={style.ring}
+          label={style.phase}
+          labelClassName={style.text}
+          status={status}
+          displayTime={
+            isStopwatch ? formatTime(stopwatchMinutes, stopwatchSeconds) : formatTime(minutes, seconds)
+          }
+        />
+      </div>
 
-      {plannedSessions > 0 && (
-        <div className="flex flex-col items-center gap-2">
-          {plannedSessions <= MAX_SESSION_DOTS && (
-            <div aria-hidden className="flex gap-1.5">
-              {Array.from({ length: plannedSessions }).map((_, i) => (
-                <span
-                  key={i}
-                  className={`h-2 w-2 rounded-full ${
-                    i < todaySessions ? style.bar : i === todaySessions ? "bg-white" : "bg-neutral-700"
-                  }`}
-                />
-              ))}
-            </div>
-          )}
-          <span className="text-[13px] text-neutral-400">
-            {goalReached
-              ? `Daily goal reached · ${todaySessions} sessions`
-              : `Session ${todaySessions + 1} of ${plannedSessions} today`}
-          </span>
-        </div>
-      )}
+      <div className="flex flex-col items-center gap-2">
+        {plannedSessions > 0 && plannedSessions <= MAX_SESSION_DOTS && (
+          <div aria-hidden className="flex gap-1.5">
+            {Array.from({ length: plannedSessions }).map((_, i) => (
+              <span
+                key={i}
+                className={`h-2 w-2 rounded-full ${
+                  i < todaySessions ? style.bar : i === todaySessions ? "bg-white" : "bg-neutral-700"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+        <span className="text-center text-[13px] text-neutral-400">
+          {plannedSessions === 0
+            ? `${formatDuration(todaySeconds)} focused today`
+            : goalReached
+              ? `Daily goal reached · ${focusSummary}`
+              : `Session ${todaySessions + 1} of ${plannedSessions} · ${focusSummary}`}
+        </span>
+      </div>
 
       <div className="flex items-center gap-3">
         <button type="button" onClick={handleReset} aria-label="Reset" title="Reset" className={ICON_BUTTON}>
@@ -317,7 +319,7 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         <button
           type="button"
           onClick={handleStartPause}
-          className={`flex h-13 min-w-37 items-center justify-center gap-2 rounded-full px-6 text-base font-semibold text-white transition-colors ${style.solid}`}
+          className={`flex h-12 min-w-36 items-center justify-center gap-2 rounded-full px-6 text-base font-semibold text-white transition-colors ${style.solid}`}
         >
           {running ? <Pause size={20} fill="currentColor" aria-hidden /> : <Play size={20} fill="currentColor" aria-hidden />}
           {running ? "Pause" : "Start"}
@@ -340,21 +342,6 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
         )}
       </div>
 
-      <div className="flex w-full flex-col gap-2 border-t border-neutral-800 pt-4">
-        <div className="flex justify-between text-[13px]">
-          <span className="text-neutral-400">Today</span>
-          <span>
-            <span className="font-semibold">{formatDuration(todaySeconds)}</span>
-            <span className="text-neutral-400"> of {formatDuration(goalSeconds)} goal</span>
-          </span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-neutral-800">
-          <div
-            className={`h-full rounded-full transition-all duration-500 ${style.bar}`}
-            style={{ width: `${goalProgress * 100}%` }}
-          />
-        </div>
-      </div>
     </div>
   );
 }

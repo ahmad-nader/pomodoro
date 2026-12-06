@@ -63,20 +63,23 @@ export default async function DashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-6xl min-h-0 flex-1 gap-4 p-4 sm:p-6 lg:grid-cols-[440px_minmax(0,1fr)]">
-        <section
-          aria-label="Timer"
-          className="rounded-2xl border border-neutral-800 bg-neutral-900 p-6 lg:min-h-0 lg:overflow-y-auto"
-        >
-          <PomodoroTimer
-            initialSettings={settings}
-            todaySessions={stats.todaySessionCount}
-            todaySeconds={stats.todaySeconds}
-            dailyPlan={dailyPlan}
-          />
-        </section>
-
+      <main className="mx-auto grid w-full max-w-6xl min-h-0 flex-1 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="flex min-h-0 min-w-0 flex-col gap-4">
+          <section
+            aria-label="Timer"
+            className="rounded-2xl border border-neutral-800 bg-neutral-900 p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+          >
+            <PomodoroTimer
+              initialSettings={settings}
+              todaySessions={stats.todaySessionCount}
+              todaySeconds={stats.todaySeconds}
+              dailyPlan={dailyPlan}
+            />
+          </section>
+          <Heatmap stats={stats.serializedStats} />
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-y-auto">
           <StatsCards
             streak={stats.streak}
             totalSeconds={stats.totalSeconds}
@@ -87,7 +90,6 @@ export default async function DashboardPage() {
             lastSevenDays={stats.lastSevenDays}
           />
           <Tasks initialTasks={serializedTasks} />
-          <Heatmap stats={stats.serializedStats} />
         </div>
       </main>
     </div>

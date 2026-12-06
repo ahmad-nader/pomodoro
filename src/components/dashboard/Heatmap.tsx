@@ -71,22 +71,24 @@ export default function Heatmap({ stats }: HeatmapProps) {
   return (
     <section
       aria-labelledby="heatmap-title"
-      className="flex shrink-0 flex-col gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
+      className="flex shrink-0 flex-col gap-2 rounded-2xl border border-neutral-800 bg-neutral-900 px-4 py-3"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="heatmap-title" className="text-[15px] font-semibold">
           Focus history
         </h2>
-        <span className="text-xs text-neutral-400">Last {WEEKS} weeks · hover a day for details</span>
+        <span className="text-xs text-neutral-400">Last {WEEKS} weeks</span>
       </div>
+      {/* These sizes only set proportions: globals.css scales the SVG to the card's width. */}
       <ActivityCalendar
         data={data}
         theme={THEME}
         colorScheme="dark"
         blockSize={12}
-        blockMargin={4}
-        blockRadius={3}
-        fontSize={12}
+        blockMargin={3}
+        blockRadius={2}
+        fontSize={15}
+        showColorLegend={false}
         showTotalCount={false}
         tooltips={tooltips}
         className="text-neutral-400"

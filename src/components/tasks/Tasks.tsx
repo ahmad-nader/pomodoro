@@ -40,7 +40,7 @@ export default function Tasks({ initialTasks }: TasksProps) {
   return (
     <section
       aria-labelledby="tasks-title"
-      className="flex min-h-0 flex-1 flex-col gap-1 rounded-2xl border border-neutral-800 bg-neutral-900 px-4 pb-3 pt-4"
+      className="flex min-h-64 flex-1 flex-col gap-1 rounded-2xl border border-neutral-800 bg-neutral-900 px-4 pb-3 pt-4"
     >
       <div className="flex shrink-0 items-baseline justify-between pb-1.5">
         <h2 id="tasks-title" className="text-[15px] font-semibold">
