@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { calculateDailyPlan, type DailyPlan } from "@/lib/plan";
 import type { TaskItem } from "@/types/task.types";
 
-const SETTING_DEFAULTS = {
+export const SETTING_DEFAULTS = {
   pomodoroDuration: 1500,
   shortBreakDuration: 300,
   longBreakDuration: 900,

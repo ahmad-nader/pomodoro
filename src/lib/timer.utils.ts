@@ -38,6 +38,7 @@ export async function recordSession(stored: StoredSession) {
       endedAt,
       durationSeconds: stored.durationSeconds,
       label: stored.label,
+      isStopwatch: stored.isStopwatch,
     }),
   });
   if (!res.ok) throw new Error(`Failed to record session (${res.status})`);

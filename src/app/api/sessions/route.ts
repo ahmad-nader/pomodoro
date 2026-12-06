@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { SETTING_DEFAULTS } from "@/lib/dashboard-data";
 
 const SessionSchema = z.object({
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
   durationSeconds: z.number().int().positive(),
   label: z.string().optional(),
+  isStopwatch: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -22,9 +24,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { startedAt, endedAt, durationSeconds, label } = parsed.data;
+  const { startedAt, endedAt, durationSeconds, label, isStopwatch } = parsed.data;
   const date = new Date(startedAt);
   date.setHours(0, 0, 0, 0);
+
+  // Every session adds its time, but a stopwatch session only counts as a session once it
+  // reaches the user's Pomodoro length; a completed Pomodoro always counts.
+  let countsAsSession = true;
+  if (isStopwatch) {
+    const settings = await db.userSettings.findUnique({
+      where: { userId: session.user.id },
+      select: { pomodoroDuration: true },
+    });
+    const pomodoroDuration = settings?.pomodoroDuration ?? SETTING_DEFAULTS.pomodoroDuration;
+    countsAsSession = durationSeconds >= pomodoroDuration;
+  }
+  const sessionIncrement = countsAsSession ? 1 : 0;
 
   const [workSession] = await db.$transaction([
     db.workSession.create({
@@ -39,10 +54,10 @@ export async function POST(req: Request) {
     }),
     db.$executeRaw`
       INSERT INTO "DailyStats" ("id", "userId", "date", "totalSeconds", "sessionCount", "createdAt", "updatedAt")
-      VALUES (gen_random_uuid()::text, ${session.user.id}, ${date}, ${durationSeconds}, 1, NOW(), NOW())
+      VALUES (gen_random_uuid()::text, ${session.user.id}, ${date}, ${durationSeconds}, ${sessionIncrement}, NOW(), NOW())
       ON CONFLICT ("userId", "date") DO UPDATE SET
         "totalSeconds" = "DailyStats"."totalSeconds" + EXCLUDED."totalSeconds",
-        "sessionCount" = "DailyStats"."sessionCount" + 1,
+        "sessionCount" = "DailyStats"."sessionCount" + EXCLUDED."sessionCount",
         "updatedAt" = NOW()
     `,
   ]);
