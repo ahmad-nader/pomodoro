@@ -158,6 +158,19 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Saved settings arrive as new props after router.refresh(), but the countdown lives inside
+  // react-timer-hook and only reads a duration on restart, so sync it here. Only when idle:
+  // a session in progress keeps the length it started with.
+  const lastSettingsRef = useRef(initialSettings);
+  useEffect(() => {
+    const previous = lastSettingsRef.current;
+    lastSettingsRef.current = initialSettings;
+    if (mode === "Stopwatch" || sessionRef.current) return;
+    const nextDuration = getModeDuration(mode, initialSettings);
+    if (nextDuration === getModeDuration(mode, previous)) return;
+    restart(getExpiryFromNow(nextDuration), false);
+  }, [initialSettings, mode, restart]);
+
   function changeMode(next: Mode, durationSeconds: number) {
     clearSession();
     setMode(next);
