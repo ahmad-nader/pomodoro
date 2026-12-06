@@ -3,5 +3,5 @@ buildCommand = "pnpm install && pnpm prisma generate && pnpm build"
 
 [deploy]
 startCommand = "pnpm prisma migrate deploy && pnpm start"
-healthcheckPath = "/"
+healthcheckPath = "/api/health"
 restartPolicyType = "on_failure"
