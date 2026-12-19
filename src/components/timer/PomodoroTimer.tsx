@@ -6,9 +6,11 @@ import {
   formatTime,
   getModeDuration,
   computeProgress,
-  getElapsedMs,
-  getDeadlineMs,
+  getActiveMs,
+  getRemainingMs,
   getExpiryFromNow,
+  markPaused,
+  markResumed,
   readStoredSession,
   writeStoredSession,
   clearStoredSession,
@@ -17,6 +19,7 @@ import {
 import TimerRing from "./TimerRing";
 import { useRecordSession } from "@/hooks/use-record-session";
 import { formatDuration } from "@/lib/utils";
+import { formatTime as formatSeconds, playCompletionSound } from "@/lib/timer.utils";
 import type { PomodoroTimerProps, StoredSession } from "@/types/timer.types";
 
 interface ModeStyle {
@@ -81,6 +84,7 @@ const MODE_OPTIONS: ModeStyle[] = [
 ];
 
 const MAX_SESSION_DOTS = 12;
+const DEFAULT_TITLE = "Wick";
 const ICON_BUTTON =
   "flex h-12 w-12 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800 text-neutral-300 transition-colors hover:bg-neutral-700 hover:text-white disabled:opacity-40 disabled:hover:bg-neutral-800";
 
@@ -118,7 +122,13 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
   const expiryTimestamp = time;
   const { totalSeconds, seconds, minutes, isRunning, pause, resume, restart } = useTimer({
     expiryTimestamp,
-    onExpire: () => finishSession(sessionRef.current),
+    // Reset the dial once a session ends: resuming an expired timer would expire it again on
+    // the next tick and record the just-started session as finished.
+    onExpire: () => {
+      playCompletionSound();
+      finishSession(sessionRef.current);
+      restart(getExpiryFromNow(getModeDuration(mode, initialSettings)), false);
+    },
     interval: 20,
     autoStart: false,
   });
@@ -139,19 +149,20 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
   useEffect(() => {
     const stored = readStoredSession();
     if (!stored) return;
+    // Elapsed/remaining time excludes pauses, and a session saved while paused comes back paused.
+    const wasRunning = !stored.pausedAt;
     if (stored.isStopwatch) {
-      const elapsedMs = getElapsedMs(stored.startedAt);
       persistSession(stored);
       // localStorage is only readable client-side, so this sync-on-mount can't be a lazy useState initializer.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setMode("Stopwatch");
-      resetStopwatch(new Date(Date.now() + elapsedMs), true);
+      resetStopwatch(new Date(Date.now() + getActiveMs(stored)), wasRunning);
       return;
     }
-    const deadlineMs = getDeadlineMs(stored.startedAt, stored.durationSeconds);
-    if (deadlineMs > Date.now()) {
+    const remainingMs = getRemainingMs(stored);
+    if (remainingMs > 0) {
       persistSession(stored);
-      restart(new Date(deadlineMs), true);
+      restart(new Date(Date.now() + remainingMs), wasRunning);
     } else {
       finishSession(stored);
     }
@@ -211,9 +222,12 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
     if (mode === "Stopwatch") {
       if (isStopwatchRunning) {
         pauseStopwatch();
+        if (sessionRef.current) persistSession(markPaused(sessionRef.current));
         return;
       }
-      if (!sessionRef.current) {
+      if (sessionRef.current) {
+        persistSession(markResumed(sessionRef.current));
+      } else {
         persistSession({
           startedAt: new Date().toISOString(),
           durationSeconds: 0,
@@ -227,9 +241,12 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
     }
     if (isRunning) {
       pause();
+      if (sessionRef.current) persistSession(markPaused(sessionRef.current));
       return;
     }
-    if (!sessionRef.current) {
+    if (sessionRef.current) {
+      persistSession(markResumed(sessionRef.current));
+    } else {
       persistSession({
         startedAt: new Date().toISOString(),
         durationSeconds: modeDuration,
@@ -264,6 +281,18 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
     : started
       ? "Paused"
       : style.idleStatus;
+
+  // Show the live time in the tab title so it's visible from other tabs.
+  const titleTime = formatSeconds(isStopwatch ? stopwatchTotalSeconds : totalSeconds);
+  const pageTitle = running || started
+    ? `${running ? "" : "⏸ "}${titleTime} · ${style.phase} | ${DEFAULT_TITLE}`
+    : DEFAULT_TITLE;
+  useEffect(() => {
+    document.title = pageTitle;
+  }, [pageTitle]);
+  useEffect(() => () => {
+    document.title = DEFAULT_TITLE;
+  }, []);
 
   const plannedSessions = dailyPlan.totalSessions;
   const goalReached = plannedSessions > 0 && todaySessions >= plannedSessions;

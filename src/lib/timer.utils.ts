@@ -28,7 +28,7 @@ export function playCompletionSound() {
 
 export async function recordSession(stored: StoredSession) {
   const endedAt = new Date(
-    new Date(stored.startedAt).getTime() + stored.durationSeconds * 1000
+    new Date(stored.startedAt).getTime() + stored.durationSeconds * 1000 + (stored.pausedMs ?? 0)
   ).toISOString();
   const res = await fetch("/api/sessions", {
     method: "POST",

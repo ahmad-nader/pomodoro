@@ -15,6 +15,10 @@ export interface StoredSession {
   label: string;
   isFocus: boolean;
   isStopwatch: boolean;
+  /** Set while the timer is paused, so a reload neither counts the pause nor resumes it. */
+  pausedAt?: string;
+  /** Milliseconds spent in earlier, finished pauses. */
+  pausedMs?: number;
 }
 
 export interface PomodoroTimerProps {
