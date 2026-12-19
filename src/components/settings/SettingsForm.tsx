@@ -14,7 +14,6 @@ interface SettingsFormProps {
 }
 
 const MAX_PLAN_DOTS = 24;
-const formatMinutes = (m: number) => `${m} min`;
 const formatGoal = (m: number) => formatDuration(m * 60);
 
 export default function SettingsForm({ initialSettings, onSave, onCancel }: SettingsFormProps) {
@@ -50,16 +49,16 @@ export default function SettingsForm({ initialSettings, onSave, onCancel }: Sett
           Durations
         </legend>
         <Row label="Pomodoro" dotClass="bg-red-500">
-          <Stepper value={pomMin} onChange={setPomMin} min={5} max={120} step={5} format={formatMinutes}
-            decrementLabel="Shorter pomodoro" incrementLabel="Longer pomodoro" />
+          <Stepper value={pomMin} onChange={setPomMin} min={1} max={120} step={5} editable unit="min"
+            inputLabel="Pomodoro minutes" decrementLabel="Shorter pomodoro" incrementLabel="Longer pomodoro" />
         </Row>
         <Row label="Short break" dotClass="bg-emerald-500">
-          <Stepper value={shortMin} onChange={setShortMin} min={1} max={30} format={formatMinutes}
-            decrementLabel="Shorter short break" incrementLabel="Longer short break" />
+          <Stepper value={shortMin} onChange={setShortMin} min={1} max={60} editable unit="min"
+            inputLabel="Short break minutes" decrementLabel="Shorter short break" incrementLabel="Longer short break" />
         </Row>
         <Row label="Long break" dotClass="bg-emerald-500">
-          <Stepper value={longMin} onChange={setLongMin} min={5} max={60} step={5} format={formatMinutes}
-            decrementLabel="Shorter long break" incrementLabel="Longer long break" />
+          <Stepper value={longMin} onChange={setLongMin} min={1} max={60} step={5} editable unit="min"
+            inputLabel="Long break minutes" decrementLabel="Shorter long break" incrementLabel="Longer long break" />
         </Row>
       </fieldset>
 
