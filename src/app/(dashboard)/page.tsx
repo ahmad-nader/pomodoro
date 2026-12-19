@@ -76,7 +76,7 @@ export default async function DashboardPage() {
               dailyPlan={dailyPlan}
             />
           </section>
-          <Heatmap stats={stats.serializedStats} />
+          <Heatmap stats={stats.serializedStats} today={stats.todayKey} />
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-y-auto">

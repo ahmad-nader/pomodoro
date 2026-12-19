@@ -64,18 +64,3 @@ export async function POST(req: Request) {
 
   return NextResponse.json(workSession, { status: 201 });
 }
-
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const sessions = await db.workSession.findMany({
-    where: { userId: session.user.id },
-    orderBy: { startedAt: "desc" },
-    take: 50,
-  });
-
-  return NextResponse.json(sessions);
-}

@@ -1,3 +1,6 @@
+/** Weeks of history the heatmap shows; the server loads exactly this much. */
+export const HEATMAP_WEEKS = 36;
+
 /** Formats a duration in seconds as "45m", "2h" or "1h 15m". */
 export function formatDuration(seconds: number) {
   const h = Math.floor(seconds / 3600);

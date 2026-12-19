@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { calculateDailyPlan, type DailyPlan } from "@/lib/plan";
+import { HEATMAP_WEEKS } from "@/lib/utils";
 import type { TaskItem } from "@/types/task.types";
 
 export const SETTING_DEFAULTS = {
@@ -52,10 +53,16 @@ export async function getDashboardStats(userId: string): Promise<{
   streak: number;
   totalSeconds: number;
   lastSevenDays: WeekDay[];
+  /** Today as YYYY-MM-DD, decided on the server so server and browser renders agree. */
+  todayKey: string;
 }> {
+  // Load the heatmap's full range; "Total focus" below still covers only the last 90 days.
   const since = new Date();
-  since.setDate(since.getDate() - 90);
+  since.setDate(since.getDate() - (HEATMAP_WEEKS * 7 - 1));
   since.setHours(0, 0, 0, 0);
+  const totalSince = new Date();
+  totalSince.setDate(totalSince.getDate() - 90);
+  totalSince.setHours(0, 0, 0, 0);
 
   const stats = await db.dailyStats.findMany({
     where: { userId, date: { gte: since } },
@@ -93,7 +100,9 @@ export async function getDashboardStats(userId: string): Promise<{
     });
   }
 
-  const totalSeconds = stats.reduce((sum, s) => sum + s.totalSeconds, 0);
+  const totalSeconds = stats
+    .filter((s) => s.date >= totalSince)
+    .reduce((sum, s) => sum + s.totalSeconds, 0);
 
   const serializedStats = stats.map((s) => ({
     date: s.date.toISOString(),
@@ -108,8 +117,19 @@ export async function getDashboardStats(userId: string): Promise<{
     streak,
     totalSeconds,
     lastSevenDays,
+    todayKey,
   };
 }
+
+/** The task fields the client uses; nothing else is sent to the browser. */
+export const TASK_SELECT = {
+  id: true,
+  title: true,
+  expectedPomodoros: true,
+  actualPomodoros: true,
+  completed: true,
+  createdAt: true,
+} as const;
 
 export async function getTodayTasks(userId: string): Promise<TaskItem[]> {
   const today = new Date();
@@ -120,6 +140,7 @@ export async function getTodayTasks(userId: string): Promise<TaskItem[]> {
   const rawTasks = await db.task.findMany({
     where: { userId, createdAt: { gte: today, lt: tomorrow } },
     orderBy: { createdAt: "asc" },
+    select: TASK_SELECT,
   });
 
   return rawTasks.map((t) => ({

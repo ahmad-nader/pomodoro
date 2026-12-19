@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { TASK_SELECT } from "@/lib/dashboard-data";
 
 const CreateTaskSchema = z.object({
   title: z.string().min(1).max(200),
@@ -22,6 +23,7 @@ export async function GET() {
   const tasks = await db.task.findMany({
     where: { userId: session.user.id, createdAt: { gte: today, lt: tomorrow } },
     orderBy: { createdAt: "asc" },
+    select: TASK_SELECT,
   });
 
   return NextResponse.json(tasks);
@@ -45,6 +47,7 @@ export async function POST(req: Request) {
       title: parsed.data.title,
       expectedPomodoros: parsed.data.expectedPomodoros,
     },
+    select: TASK_SELECT,
   });
 
   return NextResponse.json(task, { status: 201 });

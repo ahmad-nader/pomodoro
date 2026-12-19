@@ -17,19 +17,6 @@ const SettingsSchema = z.object({
   dailyGoalMinutes: z.number().int().min(1).max(1440).optional(),
 });
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const settings = await db.userSettings.findUnique({
-    where: { userId: session.user.id },
-  });
-
-  return NextResponse.json(settings ?? DEFAULTS);
-}
-
 export async function PUT(req: Request) {
   const session = await auth();
   if (!session?.user?.id) {

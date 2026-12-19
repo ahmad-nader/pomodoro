@@ -85,6 +85,9 @@ const MODE_OPTIONS: ModeStyle[] = [
 
 const MAX_SESSION_DOTS = 12;
 const DEFAULT_TITLE = "Wick";
+// How often the timer hooks re-render. They compute time from the clock, so this only sets
+// how soon a new second shows; 20ms re-rendered the whole timer 50 times a second.
+const TICK_MS = 250;
 const ICON_BUTTON =
   "flex h-12 w-12 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800 text-neutral-300 transition-colors hover:bg-neutral-700 hover:text-white disabled:opacity-40 disabled:hover:bg-neutral-800";
 
@@ -129,7 +132,7 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
       finishSession(sessionRef.current);
       restart(getExpiryFromNow(getModeDuration(mode, initialSettings)), false);
     },
-    interval: 20,
+    interval: TICK_MS,
     autoStart: false,
   });
 
@@ -141,7 +144,7 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
     start: startStopwatch,
     pause: pauseStopwatch,
     reset: resetStopwatch,
-  } = useStopwatch({ autoStart: false, interval: 20 });
+  } = useStopwatch({ autoStart: false, interval: TICK_MS });
 
   // Mount: resume an in-progress session, or record one that finished while the tab was closed.
   // StoredSession doesn't carry which timer mode (Pomodoro/Short/Long) was active, so a resumed
