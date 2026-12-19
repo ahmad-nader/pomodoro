@@ -1,6 +1,6 @@
 import type { StoredSession } from "@/types/timer.types";
 
-export function pad(n: number) {
+function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 

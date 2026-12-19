@@ -145,7 +145,7 @@ export default function PomodoroTimer({ initialSettings, todaySessions, dailyPla
 
   // Mount: resume an in-progress session, or record one that finished while the tab was closed.
   // StoredSession doesn't carry which timer mode (Pomodoro/Short/Long) was active, so a resumed
-  // non-stopwatch session keeps showing "Pomodoro" mode — matches useTimerSession.ts's own behavior.
+  // non-stopwatch session keeps showing "Pomodoro" mode.
   useEffect(() => {
     const stored = readStoredSession();
     if (!stored) return;

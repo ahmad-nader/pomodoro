@@ -1,7 +1,5 @@
 import type { DailyPlan } from "@/lib/plan";
 
-export type ModeLabel = "Pomodoro" | "Short break" | "Long break" | "Custom" | "Stopwatch";
-
 export interface TimerSettings {
   pomodoroDuration: number;
   shortBreakDuration: number;
